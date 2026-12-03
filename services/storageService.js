@@ -881,28 +881,33 @@ function deleteUser(userId) {
 }
 
 function getScheduleSwaps() {
-  if (cachedSwaps) return cachedSwaps;
-  if (!fs.existsSync(SWAPS_FILE)) {
-    cachedSwaps = [];
-    return cachedSwaps;
-  }
   try {
-    cachedSwaps = JSON.parse(fs.readFileSync(SWAPS_FILE, 'utf8'));
-    if (!Array.isArray(cachedSwaps)) cachedSwaps = [];
+    if (fs.existsSync(SWAPS_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(SWAPS_FILE, 'utf8'));
+      if (Array.isArray(parsed)) {
+        cachedSwaps = parsed;
+        return cachedSwaps;
+      }
+    }
   } catch (e) {
-    cachedSwaps = [];
+    console.error('Error reading schedule_swaps.json:', e);
   }
-  return cachedSwaps;
+  return Array.isArray(cachedSwaps) ? cachedSwaps : [];
 }
 
 function saveScheduleSwap(swapRecord) {
   const swaps = getScheduleSwaps();
-  swaps.unshift(swapRecord);
-  cachedSwaps = swaps;
+  // Prevent duplicate id and prepend latest record
+  const filtered = swaps.filter(s => s && s.id !== swapRecord.id);
+  filtered.unshift(swapRecord);
+  cachedSwaps = filtered;
+  const tmpFile = `${SWAPS_FILE}.${process.pid}.${Date.now()}.tmp`;
   try {
-    fs.writeFileSync(SWAPS_FILE, JSON.stringify(swaps, null, 2), 'utf8');
+    fs.writeFileSync(tmpFile, JSON.stringify(filtered, null, 2), 'utf8');
+    fs.renameSync(tmpFile, SWAPS_FILE);
     return true;
   } catch (e) {
+    try { if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile); } catch (_) {}
     console.error('Error saving schedule swap record:', e);
     return false;
   }

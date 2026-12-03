@@ -1011,7 +1011,11 @@ const jadwalApp = {
 
       const data = await res.json();
       if (data.success) {
-        this.showToast('🎉 Perubahan jadwal berhasil disetujui 4 Pihak & otomatis terkirim ke WhatsApp Group!', 'success');
+        if (data.googleSync && !data.googleSync.success) {
+          this.showToast(`⚠️ ${data.message || 'Tersimpan di Web, tetapi gagal sinkron ke Google Sheet!'}`, 'error');
+        } else {
+          this.showToast('🎉 Perubahan jadwal berhasil disetujui 4 Pihak & otomatis terkirim ke WhatsApp Group!', 'success');
+        }
         this.closeChangeScheduleModal();
         if (data.schedule && Array.isArray(data.schedule.officers)) {
           this.cachedMatrix = data.schedule;

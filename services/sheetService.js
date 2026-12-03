@@ -1330,9 +1330,15 @@ async function applyScheduleChangeRequestLocked({
     message: `Perubahan jadwal MOD #${swapRecord.id} (${officerApplicant.name} Tgl ${dayFrom} ⇄ ${officerTarget.name} Tgl ${dayTo || dayFrom}) disetujui 4 Pihak.`
   });
 
+  const gSynced = Boolean(syncResult && syncResult.success);
+  const msg = gSynced
+    ? `Perubahan jadwal #${swapRecord.id} berhasil disetujui (4 Pihak) dan langsung diperbarui di Web & Google Drive!`
+    : `Perubahan jadwal #${swapRecord.id} tersimpan di Web, tetapi gagal sinkron ke Google Sheet (${(syncResult && (syncResult.error || syncResult.reason)) || 'Periksa Apps Script Webhook'}).`;
+
   return {
     success: true,
-    message: `Perubahan jadwal #${swapRecord.id} berhasil disetujui (4 Pihak) dan langsung diperbarui di Web & Google Drive!`,
+    googleSynced: gSynced,
+    message: msg,
     swapRecord,
     schedule: updatedSchedule,
     googleSync: syncResult

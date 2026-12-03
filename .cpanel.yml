@@ -2,5 +2,10 @@
 deployment:
   tasks:
     - export DEPLOYPATH=/home2/appsbeem/mod.appsbee.my.id
-    - /bin/cp -Rf public services data app.js server.js package.json config.json $DEPLOYPATH/
+    - /bin/mkdir -p $DEPLOYPATH/data/schedules $DEPLOYPATH/data/locks $DEPLOYPATH/tmp
+    - /bin/cp -Rf public services app.js server.js package.json $DEPLOYPATH/
+    - '[ -f $DEPLOYPATH/config.json ] || /bin/cp config.json $DEPLOYPATH/config.json'
+    - '[ -f $DEPLOYPATH/data/users.json ] || /bin/cp data/users.json $DEPLOYPATH/data/users.json'
+    - '[ -f $DEPLOYPATH/data/officers.json ] || /bin/cp data/officers.json $DEPLOYPATH/data/officers.json'
+    - '[ -f $DEPLOYPATH/data/schedule_swaps.json ] || /bin/cp data/schedule_swaps.json $DEPLOYPATH/data/schedule_swaps.json'
     - /bin/touch $DEPLOYPATH/tmp/restart.txt
