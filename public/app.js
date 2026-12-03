@@ -1000,7 +1000,7 @@ const app = {
 
     if (previewEl) previewEl.value = waMsg;
 
-    document.getElementById('modal-share-link')?.classList.remove('hidden');
+    this.openModal('modal-share-link');
   },
 
   copyShareUrl() {
@@ -1057,7 +1057,7 @@ const app = {
     if (appSelect) appSelect.innerHTML = optionsHtml;
     if (targetSelect) targetSelect.innerHTML = optionsHtml;
 
-    document.getElementById('modal-change-schedule')?.classList.remove('hidden');
+    this.openModal('modal-change-schedule');
 
     setTimeout(() => {
       ['p1', 'p2', 'hrm', 'gm'].forEach(k => {
@@ -2290,7 +2290,7 @@ const app = {
     if (levelEl) levelEl.value = 'Supervisor';
     document.getElementById('new-officer-phone').value = '';
     document.getElementById('new-officer-active').checked = true;
-    document.getElementById('modal-officer')?.classList.remove('hidden');
+    this.openModal('modal-officer');
     document.getElementById('new-officer-name')?.focus();
   },
 
@@ -2310,12 +2310,12 @@ const app = {
     }
     document.getElementById('new-officer-phone').value = officer.phone || '';
     document.getElementById('new-officer-active').checked = (officer.isActive === 1 || officer.isActive === true);
-    document.getElementById('modal-officer')?.classList.remove('hidden');
+    this.openModal('modal-officer');
     document.getElementById('new-officer-name')?.focus();
   },
 
   closeOfficerModal() {
-    document.getElementById('modal-officer')?.classList.add('hidden');
+    this.closeModal('modal-officer');
   },
 
   async saveOfficerMaster() {
@@ -2908,7 +2908,7 @@ const app = {
     }
 
     this.pendingConfirmCallback = onConfirm;
-    modal.classList.remove('hidden');
+    this.openModal('modal-confirm-action');
   },
 
   async autoGenerateSchedule() {
@@ -3056,6 +3056,11 @@ const app = {
               officers: this.editorOfficers
             })
           });
+          if (res.status === 401) {
+            this.showToast('⚠️ Sesi login berakhir. Silakan login kembali.', 'error');
+            this.showLoginOverlay();
+            return;
+          }
           const data = await res.json();
           if (data.success) {
             delete this.editorDrafts[sheetName];
