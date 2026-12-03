@@ -96,9 +96,9 @@ function fetchUrl(url) {
       res.on('end', () => resolve(data));
     });
     req.on('error', reject);
-    req.setTimeout(8000, () => {
+    req.setTimeout(20000, () => {
       req.destroy();
-      reject(new Error('Request timeout (8s)'));
+      reject(new Error('Request timeout (20s)'));
     });
   });
 }

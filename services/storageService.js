@@ -924,6 +924,17 @@ function normalizeSwapDateStr(val) {
   return str;
 }
 
+function normalizeSwapSheetName(val) {
+  if (!val) return '';
+  const str = String(val).trim();
+  if (/^[A-Za-z]+\s+\d{4}$/.test(str)) return str;
+  const d = new Date(str);
+  if (!isNaN(d.getTime())) {
+    return new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jakarta', month: 'long', year: 'numeric' }).format(d);
+  }
+  return str.replace(/_/g, ' ');
+}
+
 function normalizeSwapRecord(rec) {
   if (!rec || typeof rec !== 'object') return rec;
   const appDate = normalizeSwapDateStr(rec.applicantDate);
@@ -935,6 +946,7 @@ function normalizeSwapRecord(rec) {
   };
   return {
     ...rec,
+    sheetName: normalizeSwapSheetName(rec.sheetName),
     applicantDate: appDate,
     applicantDay: rec.applicantDay || parseDay(appDate),
     targetDate: tgtDate,

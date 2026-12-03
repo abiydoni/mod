@@ -187,6 +187,14 @@ function readSwapHistoryRows(ss) {
     return str;
   };
 
+  var formatMonthYearCell = function(val) {
+    if (!val) return '';
+    if (val instanceof Date && !isNaN(val.getTime())) {
+      return Utilities.formatDate(val, 'Asia/Jakarta', 'MMMM yyyy');
+    }
+    return String(val).trim();
+  };
+
   var formatIsoCell = function(val) {
     if (!val) return new Date().toISOString();
     if (val instanceof Date && !isNaN(val.getTime())) {
@@ -210,7 +218,7 @@ function readSwapHistoryRows(ss) {
 
     swaps.push({
       id: id,
-      sheetName: String(r[2] || '').trim(),
+      sheetName: formatMonthYearCell(r[2]),
       applicant: String(r[3] || '').trim(),
       applicantDate: appDate,
       applicantDay: parseDayNum(appDate),

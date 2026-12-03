@@ -184,7 +184,7 @@ const app = {
         } else if (tabId === 'tab-settings') {
           this.loadUsersList();
         } else if (tabId === 'tab-swaps') {
-          this.loadScheduleSwaps();
+          this.loadScheduleSwaps(true);
         }
       });
     });
@@ -1704,19 +1704,33 @@ const app = {
       }
 
       const syncParam = syncRemote ? '&sync=true' : '';
-      const res = await fetch(`/api/schedule/swaps?_t=${Date.now()}${syncParam}`);
+      const res = await fetch(`/api/schedule/swaps?_t=${Date.now()}${syncParam}`, { credentials: 'same-origin' });
+      if (res.status === 401) {
+        this.showLoginOverlay();
+        this.showToast('⚠️ Sesi login diperlukan untuk melihat Laporan Tukar Jadwal.', 'error');
+        return;
+      }
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
       const swaps = await res.json();
-      this.cachedSwaps = Array.isArray(swaps) ? swaps : [];
+      if (!Array.isArray(swaps)) {
+        throw new Error(swaps?.error || 'Format data laporan tidak valid');
+      }
+      this.cachedSwaps = swaps;
       
       const badge = document.getElementById('swaps-count');
       if (badge) badge.innerText = this.cachedSwaps.length;
 
       this.renderScheduleSwapsTable(this.cachedSwaps);
+      if (syncRemote && this.cachedSwaps.length > 0) {
+        this.showToast(`✅ Tersinkronisasi ${this.cachedSwaps.length} laporan tukar jadwal.`, 'success');
+      }
     } catch (err) {
       console.error('Failed to load schedule swaps:', err);
       const tbody = document.getElementById('swaps-tbody');
       if (tbody && (!this.cachedSwaps || this.cachedSwaps.length === 0)) {
-        tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-danger">Gagal memuat data laporan tukar jadwal.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-danger">Gagal memuat data laporan tukar jadwal. Coba klik Segarkan & Sinkron.</td></tr>';
       }
     }
   },
