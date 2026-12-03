@@ -1696,14 +1696,15 @@ const app = {
   // ==========================================
   cachedSwaps: [],
 
-  async loadScheduleSwaps() {
+  async loadScheduleSwaps(syncRemote = false) {
     try {
       // If already cached, render immediately for instant responsiveness
       if (this.cachedSwaps && this.cachedSwaps.length > 0) {
         this.renderScheduleSwapsTable(this.cachedSwaps);
       }
 
-      const res = await fetch(`/api/schedule/swaps?_t=${Date.now()}`);
+      const syncParam = syncRemote ? '&sync=true' : '';
+      const res = await fetch(`/api/schedule/swaps?_t=${Date.now()}${syncParam}`);
       const swaps = await res.json();
       this.cachedSwaps = Array.isArray(swaps) ? swaps : [];
       

@@ -322,11 +322,22 @@ app.post('/api/schedule/change-request', swapLimiter, async (req, res) => {
   }
 });
 
-// 4e. Get Change Schedule History / Audit Logs
-app.get('/api/schedule/swaps', authService.requireAuth, (req, res) => {
+// 4e. Get Change Schedule History / Audit Logs (with auto-recovery from Google Sheets "Riwayat Tukar Jadwal")
+app.get('/api/schedule/swaps', authService.requireAuth, async (req, res) => {
   try {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-    const swaps = storage.getScheduleSwaps();
+    const syncRemote = req.query.sync === 'true' || req.query.sync === '1';
+    let swaps = storage.getScheduleSwaps();
+    if (syncRemote || swaps.length <= 1) {
+      try {
+        const remoteSwaps = await sheetService.fetchSwapsFromGoogleAppsScript();
+        if (remoteSwaps && remoteSwaps.length > 0) {
+          swaps = storage.mergeScheduleSwaps(remoteSwaps);
+        }
+      } catch (syncErr) {
+        console.warn('Could not sync swaps from Google Sheets:', syncErr.message);
+      }
+    }
     res.json(swaps);
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

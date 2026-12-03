@@ -1,33 +1,34 @@
 /**
  * =========================================================================
- * GOOGLE APPS SCRIPT: SAFE SURGICAL MOD SCHEDULE SYNC (v2.1)
+ * GOOGLE APPS SCRIPT: SAFE SURGICAL MOD SCHEDULE SYNC + SWAP LOG (v2.2)
  * =========================================================================
  * CARA UPDATE SCRIPT INI DI GOOGLE SHEETS:
  * 1. Buka Google Sheets Anda
  * 2. Klik menu: Ekstensi (Extensions) > Apps Script
- * 3. Hapus semua kode lama, lalu paste seluruh kode di bawah ini
- * 4. Klik ikon Simpan (Ctrl+S)
- * 5. Klik tombol "Terapkan" (Deploy) > "Kelola deployment" (Manage deployments)
- * 6. Klik ikon pensil (Edit) pada deployment aktif Anda
- * 7. Di bagian "Versi" (Version), pilih "Versi baru" (New version)
- * 8. Klik "Terapkan" (Deploy) -> URL Webhook tetap sama, tidak perlu diubah di Web!
+ * 3. Pastikan HANYA ada 1 file .gs di panel kiri (hapus file .gs duplikat lain)
+ * 4. Hapus semua kode lama, lalu paste seluruh kode di bawah ini
+ * 5. Klik ikon Simpan (Ctrl+S)
+ * 6. Klik tombol "Terapkan" (Deploy) > "Kelola deployment" (Manage deployments)
+ * 7. Klik ikon pensil (Edit) pada deployment aktif Anda
+ * 8. Di bagian "Versi" (Version), pilih "Versi baru" (New version)
+ * 9. Klik "Terapkan" (Deploy) -> URL Webhook tetap sama, tidak perlu diubah di Web!
  *
- * FITUR KEAMANAN v2.1:
- * 1. action === 'swap_schedule': HANYA mengubah 2-4 sel yang ditukar
- *    berdasarkan Nama Karyawan (Kolom A) & Tanggal (Baris 3).
- *    TIDAK PERNAH menyentuh baris karyawan lain atau tanggal lain!
- * 2. action === 'save_schedule':
- *    - Mencocokkan baris berdasarkan Nama Karyawan (urutan baris tidak bergeser).
- *    - HANYA menulis tepat kolom tanggal valid di bulan tsb (28/29/30/31 hari)
- *      berdasarkan header Baris 3 sehingga kolom rumus Count (AE/AF/AG/AH)
- *      TIDAK PERNAH terhapus di bulan 28/29/30 hari!
- *    - Anti-Wipe Guard menolak payload kosong / turun drastis.
- * 3. Normalisasi spasi nama & fallback nama sheet (underscore / Bahasa Indonesia).
+ * FITUR KEAMANAN v2.2:
+ * 1. action === 'swap_schedule': HANYA mengubah 2-4 sel yang ditukar berdasarkan
+ *    Nama Karyawan (Kolom A) & Tanggal (Baris 3), SEKALIGUS otomatis mencatat
+ *    riwayat laporan + 4 tanda tangan digital ke tab tabel "Riwayat Tukar Jadwal".
+ * 2. action === 'get_swaps' / 'log_swap': Membaca & mencadangkan riwayat laporan
+ *    tukar jadwal dari/ke tab "Riwayat Tukar Jadwal" agar tidak pernah hilang
+ *    meski server cPanel di-restart atau di-deploy ulang.
+ * 3. action === 'save_schedule': Mencocokkan baris berdasarkan Nama Karyawan,
+ *    hanya menulis kolom tanggal valid (28/29/30/31 hari) sehingga rumus Count
+ *    tidak pernah terhapus, plus Anti-Wipe Guard.
  * 4. TIDAK PERNAH memanggil sheet.clear().
  * =========================================================================
  */
 
-var SCRIPT_VERSION = '2.1-safe-surgical';
+var SCRIPT_VERSION = '2.2-safe-surgical';
+var SWAP_LOG_SHEET_NAME = 'Riwayat Tukar Jadwal';
 
 function normalizeName(str) {
   return String(str || '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -61,7 +62,6 @@ function resolveSheetByName(ss, rawName) {
     if (byEn) return byEn;
   }
 
-  // Case-insensitive match
   var lowerTarget = normalized.toLowerCase();
   var sheets = ss.getSheets();
   for (var i = 0; i < sheets.length; i++) {
@@ -72,10 +72,151 @@ function resolveSheetByName(ss, rawName) {
   return null;
 }
 
+function ensureSwapLogSheet(ss) {
+  var logSheet = ss.getSheetByName(SWAP_LOG_SHEET_NAME);
+  if (!logSheet) {
+    logSheet = ss.insertSheet(SWAP_LOG_SHEET_NAME);
+    var headers = [
+      'ID Laporan',
+      'Waktu Pengajuan (WIB)',
+      'Periode',
+      'Pemohon (Employee 1)',
+      'Tanggal Asal',
+      'Shift Asal',
+      'Pengganti (Employee 2)',
+      'Tanggal Pengganti',
+      'Shift Pengganti',
+      'Alasan',
+      'Status',
+      'Timestamp ISO',
+      'TTD Employee 1',
+      'TTD Employee 2',
+      'TTD General Manager',
+      'TTD HR Manager'
+    ];
+    var headerRange = logSheet.getRange(1, 1, 1, headers.length);
+    headerRange.setValues([headers]);
+    headerRange.setFontWeight('bold');
+    headerRange.setBackground('#0f172a');
+    headerRange.setFontColor('#ffffff');
+    logSheet.setFrozenRows(1);
+    // Sembunyikan kolom data base64 TTD (M..P) agar tampilan tabel Google Sheets tetap bersih & rapi
+    try {
+      logSheet.hideColumns(13, 4);
+    } catch (e) {}
+  }
+  return logSheet;
+}
+
+function safeCellSig(val) {
+  var s = String(val || '');
+  // Google Sheets max cell length is 50,000 chars
+  return s.length <= 49000 ? s : '';
+}
+
+function formatWibTime(isoStr) {
+  try {
+    var d = isoStr ? new Date(isoStr) : new Date();
+    return Utilities.formatDate(d, 'Asia/Jakarta', 'dd/MM/yyyy HH:mm:ss') + ' WIB';
+  } catch (e) {
+    return String(isoStr || '');
+  }
+}
+
+function appendSwapHistoryRow(ss, swapLog) {
+  if (!swapLog || !swapLog.id) return { logged: false, reason: 'No swapLog provided' };
+  var logSheet = ensureSwapLogSheet(ss);
+  var lastRow = logSheet.getLastRow();
+
+  // Deduplikasi berdasarkan ID di kolom A agar retry tidak menggandakan baris
+  if (lastRow >= 2) {
+    var existingIds = logSheet.getRange(2, 1, lastRow - 1, 1).getValues();
+    for (var i = 0; i < existingIds.length; i++) {
+      if (String(existingIds[i][0] || '').trim() === String(swapLog.id).trim()) {
+        return { logged: true, duplicate: true, row: i + 2 };
+      }
+    }
+  }
+
+  var sigs = swapLog.signatures || {};
+  var isoTs = swapLog.timestamp || new Date().toISOString();
+  var rowData = [
+    String(swapLog.id || ''),
+    formatWibTime(isoTs),
+    String(swapLog.sheetName || ''),
+    String(swapLog.applicant || ''),
+    String(swapLog.applicantDate || ''),
+    String(swapLog.applicantShift || ''),
+    String(swapLog.target || ''),
+    String(swapLog.targetDate || ''),
+    String(swapLog.targetShift || ''),
+    String(swapLog.reason || 'Tukar jadwal MOD'),
+    String(swapLog.status || 'APPROVED_AND_SYNCED'),
+    String(isoTs),
+    safeCellSig(sigs.p1),
+    safeCellSig(sigs.p2),
+    safeCellSig(sigs.gm),
+    safeCellSig(sigs.hrm)
+  ];
+
+  logSheet.appendRow(rowData);
+  return { logged: true, row: logSheet.getLastRow() };
+}
+
+function readSwapHistoryRows(ss) {
+  var logSheet = ss.getSheetByName(SWAP_LOG_SHEET_NAME);
+  if (!logSheet) return [];
+  var lastRow = logSheet.getLastRow();
+  if (lastRow < 2) return [];
+
+  var numCols = Math.min(Math.max(logSheet.getLastColumn(), 12), 16);
+  var values = logSheet.getRange(2, 1, lastRow - 1, numCols).getValues();
+  var swaps = [];
+
+  for (var i = values.length - 1; i >= 0; i--) {
+    var r = values[i];
+    var id = String(r[0] || '').trim();
+    if (!id) continue;
+
+    var appDate = String(r[4] || '').trim();
+    var tgtDate = String(r[7] || '').trim();
+    var parseDayNum = function(ds) {
+      if (!ds) return 0;
+      var parts = ds.split('-');
+      return parts.length === 3 ? parseInt(parts[2], 10) : parseInt(ds, 10) || 0;
+    };
+
+    swaps.push({
+      id: id,
+      sheetName: String(r[2] || '').trim(),
+      applicant: String(r[3] || '').trim(),
+      applicantDate: appDate,
+      applicantDay: parseDayNum(appDate),
+      applicantShift: String(r[5] || '').trim(),
+      target: String(r[6] || '').trim(),
+      targetDate: tgtDate,
+      targetDay: parseDayNum(tgtDate),
+      targetShift: String(r[8] || '').trim(),
+      reason: String(r[9] || 'Tukar jadwal MOD').trim(),
+      status: String(r[10] || 'APPROVED_AND_SYNCED').trim(),
+      timestamp: String(r[11] || '').trim() || new Date().toISOString(),
+      signatures: {
+        p1: String(r[12] || ''),
+        p2: String(r[13] || ''),
+        gm: String(r[14] || ''),
+        hrm: String(r[15] || '')
+      },
+      googleSync: true,
+      source: 'google_sheet_log'
+    });
+  }
+  return swaps;
+}
+
 function findDateColumnMap(sheet) {
   var lastCol = Math.max(sheet.getLastColumn(), 35);
   var headerRows = sheet.getRange(1, 1, Math.min(5, Math.max(sheet.getLastRow(), 3)), lastCol).getValues();
-  var dateColMap = {}; // { dayNum: 1-based col index }
+  var dateColMap = {};
 
   for (var r = 0; r < headerRows.length; r++) {
     var row = headerRows[r];
@@ -106,7 +247,6 @@ function findDateColumnMap(sheet) {
     }
   }
 
-  // Fallback standar berdasarkan jumlah hari di sheetName (aman untuk bulan 28/29/30/31 hari)
   var daysInMonth = 31;
   var nameParts = String(sheet.getName() || '').split(' ');
   var monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -130,7 +270,7 @@ function findDateColumnMap(sheet) {
 
 function findOfficerRowMap(sheet, startRow) {
   var lastRow = sheet.getLastRow();
-  var rowMap = {}; // { normalizedName: 1-based row index }
+  var rowMap = {};
   if (lastRow < startRow) return rowMap;
 
   var nameValues = sheet.getRange(startRow, 1, lastRow - startRow + 1, 1).getValues();
@@ -205,7 +345,7 @@ function doPost(e) {
       })).setMimeType(ContentService.MimeType.JSON);
     }
 
-    // 2. Tangani GET / BACA DATA (Hanya membaca, tanpa merubah)
+    // 2. Tangani GET / BACA DATA JADWAL
     if (action === 'get_schedule') {
       if (!sheet) {
         return ContentService.createTextOutput(JSON.stringify({
@@ -222,7 +362,29 @@ function doPost(e) {
       })).setMimeType(ContentService.MimeType.JSON);
     }
 
-    // 3. Tangani SWAP SCHEDULE (SURGICAL UPDATE - HANYA 2-4 SEL YANG DITUKAR!)
+    // 2b. Tangani GET_SWAPS (Baca seluruh Riwayat Tukar Jadwal dari tab tabel permanen)
+    if (action === 'get_swaps') {
+      var swapsList = readSwapHistoryRows(ss);
+      return ContentService.createTextOutput(JSON.stringify({
+        status: 'success',
+        version: SCRIPT_VERSION,
+        swaps: swapsList,
+        count: swapsList.length
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // 2c. Tangani LOG_SWAP (Simpan 1 atau banyak riwayat tukar jadwal ke tab tabel permanen)
+    if (action === 'log_swap') {
+      var logRes = appendSwapHistoryRow(ss, data.swapLog || data);
+      SpreadsheetApp.flush();
+      return ContentService.createTextOutput(JSON.stringify({
+        status: logRes.logged ? 'success' : 'error',
+        version: SCRIPT_VERSION,
+        result: logRes
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // 3. Tangani SWAP SCHEDULE (SURGICAL UPDATE 2-4 SEL + AUTO LOG KE TAB RIWAYAT TUKAR JADWAL)
     if (action === 'swap_schedule') {
       if (!sheet) {
         return ContentService.createTextOutput(JSON.stringify({
@@ -273,6 +435,16 @@ function doPost(e) {
         applied.push({ officer: upd.officerName, row: rowIdx, day: dayNum, col: colIdx, shift: newShift });
       }
 
+      // Otomatis catat juga ke tab tabel permanen "Riwayat Tukar Jadwal"
+      var historyResult = null;
+      if (applied.length > 0 && data.swapLog) {
+        try {
+          historyResult = appendSwapHistoryRow(ss, data.swapLog);
+        } catch (logErr) {
+          historyResult = { logged: false, error: logErr.toString() };
+        }
+      }
+
       SpreadsheetApp.flush();
 
       return ContentService.createTextOutput(JSON.stringify({
@@ -281,7 +453,8 @@ function doPost(e) {
         mode: 'surgical_swap',
         message: 'Tukar jadwal berhasil diterapkan pada ' + applied.length + ' sel di sheet ' + sheet.getName() + '.',
         applied: applied,
-        missing: missing
+        missing: missing,
+        historyLogged: historyResult
       })).setMimeType(ContentService.MimeType.JSON);
     }
 
@@ -298,7 +471,6 @@ function doPost(e) {
 
       var incomingShifts = countPayloadShifts(officers);
 
-      // Jika sheet belum ada, buat sheet baru dengan jumlah kolom sesuai hari di bulan tsb
       if (!sheet) {
         var cleanName = String(sheetName).replace(/_/g, ' ').trim();
         sheet = ss.insertSheet(cleanName);
@@ -327,7 +499,6 @@ function doPost(e) {
       var dataStartRow = hInfo.dateRow + 1;
       var existingShifts = countExistingShifts(sheet, dataStartRow, hInfo);
 
-      // ANTI-WIPE GUARD: Tolak jika sheet sudah punya jadwal banyak tapi payload hampir kosong!
       if (!data.forceOverwrite && existingShifts >= 15 && incomingShifts < Math.floor(existingShifts * 0.4)) {
         return ContentService.createTextOutput(JSON.stringify({
           status: 'error',
@@ -344,7 +515,6 @@ function doPost(e) {
         })).setMimeType(ContentService.MimeType.JSON);
       }
 
-      // Hanya tulis tepat kolom tanggal yang ada di header (tidak pernah menimpa kolom Count!)
       var validDaysCount = hInfo.maxDay || 31;
       var startDateCol = hInfo.minCol || 3;
 
@@ -371,13 +541,11 @@ function doPost(e) {
           }
 
           if (targetRow) {
-            // Update HANYA kolom tanggal valid (tidak pernah menyentuh Kolom A, B, maupun kolom Count!)
             var shiftRange = sheet.getRange(targetRow, startDateCol, 1, validDaysCount);
             shiftRange.setValues([shiftRow]);
             shiftRange.setBackgrounds([bgRow]);
             updatedCount++;
           } else {
-            // Karyawan baru -> tambahkan di baris bawah (A..lastDateCol)
             var fullRow = [nameStr, off.role || ''].concat(shiftRow);
             var fullBg = ['#ffffff', '#ffffff'].concat(bgRow);
             var appendRange = sheet.getRange(nextAppendRow, 1, 1, 2 + validDaysCount);
@@ -400,7 +568,6 @@ function doPost(e) {
           officersCount: updatedCount
         })).setMimeType(ContentService.MimeType.JSON);
       } else {
-        // Sheet masih kosong -> tulis batch A4..(2 + validDaysCount)
         var gridValues = [];
         var bgColors = [];
 

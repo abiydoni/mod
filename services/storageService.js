@@ -913,6 +913,55 @@ function saveScheduleSwap(swapRecord) {
   }
 }
 
+function mergeScheduleSwaps(remoteSwaps = []) {
+  if (!Array.isArray(remoteSwaps) || remoteSwaps.length === 0) {
+    return getScheduleSwaps();
+  }
+  const localSwaps = getScheduleSwaps();
+  const byId = new Map();
+
+  // Local records first (may have extra local metadata)
+  localSwaps.forEach(s => {
+    if (s && s.id) byId.set(String(s.id), s);
+  });
+
+  // Merge remote records from Google Sheets (fill missing records or missing signatures)
+  let changed = false;
+  remoteSwaps.forEach(r => {
+    if (!r || !r.id) return;
+    const key = String(r.id);
+    if (!byId.has(key)) {
+      byId.set(key, r);
+      changed = true;
+    } else {
+      const existing = byId.get(key);
+      if ((!existing.signatures || !existing.signatures.p1) && r.signatures && r.signatures.p1) {
+        existing.signatures = r.signatures;
+        changed = true;
+      }
+    }
+  });
+
+  const merged = Array.from(byId.values()).sort((a, b) => {
+    const ta = Date.parse(a.timestamp || 0) || 0;
+    const tb = Date.parse(b.timestamp || 0) || 0;
+    return tb - ta;
+  });
+
+  if (changed) {
+    cachedSwaps = merged;
+    const tmpFile = `${SWAPS_FILE}.${process.pid}.${Date.now()}.tmp`;
+    try {
+      fs.writeFileSync(tmpFile, JSON.stringify(merged, null, 2), 'utf8');
+      fs.renameSync(tmpFile, SWAPS_FILE);
+    } catch (e) {
+      try { if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile); } catch (_) {}
+      console.error('Error merging schedule swaps:', e);
+    }
+  }
+  return merged;
+}
+
 async function getDb() {
   return null;
 }
@@ -943,6 +992,7 @@ module.exports = {
   deleteUser,
   getScheduleSwaps,
   saveScheduleSwap,
+  mergeScheduleSwaps,
   acquireDispatchLock,
   releaseDispatchLock,
   isShiftDispatchedToday,

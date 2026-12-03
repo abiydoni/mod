@@ -384,7 +384,7 @@ async function syncToGoogleAppsScript(sheetName, officers, options = {}) {
   }
 }
 
-async function syncSwapToGoogleAppsScript(sheetName, cellUpdates, fallbackOfficers = null) {
+async function syncSwapToGoogleAppsScript(sheetName, cellUpdates, fallbackOfficers = null, swapLog = null) {
   const config = storage.getConfig();
   const scriptUrl = config.spreadsheet && config.spreadsheet.scriptWebhookUrl;
 
@@ -406,6 +406,7 @@ async function syncSwapToGoogleAppsScript(sheetName, cellUpdates, fallbackOffice
       action: 'swap_schedule',
       sheetName,
       cellUpdates,
+      swapLog,
       officers: safeFallbackOfficers,
       timestamp: new Date().toISOString()
     };
@@ -1280,24 +1281,10 @@ async function applyScheduleChangeRequestLocked({
     throw new Error(`Validasi keamanan gagal: jumlah shift berubah (${shiftsBeforeSwap} -> ${shiftsAfterSwap}). Penukaran dibatalkan demi menjaga keutuhan jadwal.`);
   }
 
-  // Surgical sync to Google Sheets with 1x automatic retry on transient failure
-  let syncResult = null;
-  try {
-    syncResult = await syncSwapToGoogleAppsScript(sheetName, cellUpdates, officers);
-    if (!syncResult || !syncResult.success) {
-      await new Promise(r => setTimeout(r, 1500));
-      syncResult = await syncSwapToGoogleAppsScript(sheetName, cellUpdates, officers);
-    }
-  } catch (e) {
-    console.warn('Sync swap to Google Apps Script warning:', e.message);
-    syncResult = { success: false, error: e.message };
-  }
-
-  updatedSchedule.pendingGoogleSync = !(syncResult && syncResult.success);
-  saveLocalMonthSchedule(sheetName, updatedSchedule);
-
-  const swapRecord = {
-    id: `CHG-${Date.now()}`,
+  const swapId = `CHG-${Date.now()}`;
+  const swapTimestamp = new Date().toISOString();
+  const swapLogPayload = {
+    id: swapId,
     sheetName,
     applicant: officerApplicant.name,
     applicantDate,
@@ -1315,8 +1302,28 @@ async function applyScheduleChangeRequestLocked({
       gm: signatures.gm
     },
     submittedBy,
-    timestamp: new Date().toISOString(),
-    status: 'APPROVED_AND_SYNCED',
+    timestamp: swapTimestamp,
+    status: 'APPROVED_AND_SYNCED'
+  };
+
+  // Surgical sync to Google Sheets (+ auto append to "Riwayat Tukar Jadwal" table!) with 1x automatic retry
+  let syncResult = null;
+  try {
+    syncResult = await syncSwapToGoogleAppsScript(sheetName, cellUpdates, officers, swapLogPayload);
+    if (!syncResult || !syncResult.success) {
+      await new Promise(r => setTimeout(r, 1500));
+      syncResult = await syncSwapToGoogleAppsScript(sheetName, cellUpdates, officers, swapLogPayload);
+    }
+  } catch (e) {
+    console.warn('Sync swap to Google Apps Script warning:', e.message);
+    syncResult = { success: false, error: e.message };
+  }
+
+  updatedSchedule.pendingGoogleSync = !(syncResult && syncResult.success);
+  saveLocalMonthSchedule(sheetName, updatedSchedule);
+
+  const swapRecord = {
+    ...swapLogPayload,
     googleSync: Boolean(syncResult && syncResult.success),
     googleSyncDetail: syncResult ? (syncResult.error || syncResult.mode || 'ok') : 'skipped'
   };
@@ -1345,8 +1352,26 @@ async function applyScheduleChangeRequestLocked({
   };
 }
 
+async function fetchSwapsFromGoogleAppsScript() {
+  const config = storage.getConfig();
+  const scriptUrl = config.spreadsheet && config.spreadsheet.scriptWebhookUrl;
+  if (!scriptUrl) return [];
+
+  try {
+    const res = await sendHttpsPost(scriptUrl, { action: 'get_swaps' });
+    const body = res && res.body;
+    if (body && typeof body === 'object' && body.status === 'success' && Array.isArray(body.swaps)) {
+      return body.swaps;
+    }
+  } catch (e) {
+    console.warn('Could not fetch swaps from Google Sheets:', e.message);
+  }
+  return [];
+}
+
 module.exports = {
   fetchScheduleFromGoogle,
+  fetchSwapsFromGoogleAppsScript,
   saveLocalMonthSchedule,
   loadLocalMonthSchedule,
   generateSmartSchedule,

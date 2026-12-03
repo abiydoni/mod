@@ -495,7 +495,7 @@
             </div>
             <div class="flex items-center gap-2">
               <input type="text" id="input-search-swaps" class="form-input form-input-sm" placeholder="🔍 Cari nama karyawan / shift..." oninput="app.filterSwaps(this.value)" style="width: 250px;">
-              <button class="btn btn-outline btn-sm" onclick="app.loadScheduleSwaps()">🔄 Segarkan</button>
+              <button class="btn btn-outline btn-sm" onclick="app.loadScheduleSwaps(true)">🔄 Segarkan & Sinkron</button>
             </div>
           </div>
           <div class="logs-table-wrapper">
@@ -1190,6 +1190,6 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden"></div>
 
-  <script src="app.js?v=1.8.15"></script>
+  <script src="app.js?v=1.8.16"></script>
 </body>
 </html>
