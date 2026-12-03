@@ -173,13 +173,35 @@ function readSwapHistoryRows(ss) {
   var values = logSheet.getRange(2, 1, lastRow - 1, numCols).getValues();
   var swaps = [];
 
+  var formatDateCell = function(val) {
+    if (!val) return '';
+    if (val instanceof Date && !isNaN(val.getTime())) {
+      return Utilities.formatDate(val, 'Asia/Jakarta', 'yyyy-MM-dd');
+    }
+    var str = String(val).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+    var parsed = new Date(str);
+    if (!isNaN(parsed.getTime())) {
+      return Utilities.formatDate(parsed, 'Asia/Jakarta', 'yyyy-MM-dd');
+    }
+    return str;
+  };
+
+  var formatIsoCell = function(val) {
+    if (!val) return new Date().toISOString();
+    if (val instanceof Date && !isNaN(val.getTime())) {
+      return val.toISOString();
+    }
+    return String(val).trim() || new Date().toISOString();
+  };
+
   for (var i = values.length - 1; i >= 0; i--) {
     var r = values[i];
     var id = String(r[0] || '').trim();
     if (!id) continue;
 
-    var appDate = String(r[4] || '').trim();
-    var tgtDate = String(r[7] || '').trim();
+    var appDate = formatDateCell(r[4]);
+    var tgtDate = formatDateCell(r[7]);
     var parseDayNum = function(ds) {
       if (!ds) return 0;
       var parts = ds.split('-');
@@ -199,7 +221,7 @@ function readSwapHistoryRows(ss) {
       targetShift: String(r[8] || '').trim(),
       reason: String(r[9] || 'Tukar jadwal MOD').trim(),
       status: String(r[10] || 'APPROVED_AND_SYNCED').trim(),
-      timestamp: String(r[11] || '').trim() || new Date().toISOString(),
+      timestamp: formatIsoCell(r[11]),
       signatures: {
         p1: String(r[12] || ''),
         p2: String(r[13] || ''),

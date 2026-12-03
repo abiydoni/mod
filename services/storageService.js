@@ -913,6 +913,35 @@ function saveScheduleSwap(swapRecord) {
   }
 }
 
+function normalizeSwapDateStr(val) {
+  if (!val) return '';
+  const str = String(val).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+  const d = new Date(str);
+  if (!isNaN(d.getTime())) {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(d);
+  }
+  return str;
+}
+
+function normalizeSwapRecord(rec) {
+  if (!rec || typeof rec !== 'object') return rec;
+  const appDate = normalizeSwapDateStr(rec.applicantDate);
+  const tgtDate = normalizeSwapDateStr(rec.targetDate || appDate);
+  const parseDay = (ds) => {
+    if (!ds) return 0;
+    const p = String(ds).split('-');
+    return p.length === 3 ? parseInt(p[2], 10) : (parseInt(ds, 10) || 0);
+  };
+  return {
+    ...rec,
+    applicantDate: appDate,
+    applicantDay: rec.applicantDay || parseDay(appDate),
+    targetDate: tgtDate,
+    targetDay: rec.targetDay || parseDay(tgtDate)
+  };
+}
+
 function mergeScheduleSwaps(remoteSwaps = []) {
   if (!Array.isArray(remoteSwaps) || remoteSwaps.length === 0) {
     return getScheduleSwaps();
@@ -922,12 +951,13 @@ function mergeScheduleSwaps(remoteSwaps = []) {
 
   // Local records first (may have extra local metadata)
   localSwaps.forEach(s => {
-    if (s && s.id) byId.set(String(s.id), s);
+    if (s && s.id) byId.set(String(s.id), normalizeSwapRecord(s));
   });
 
   // Merge remote records from Google Sheets (fill missing records or missing signatures)
   let changed = false;
-  remoteSwaps.forEach(r => {
+  remoteSwaps.forEach(rawR => {
+    const r = normalizeSwapRecord(rawR);
     if (!r || !r.id) return;
     const key = String(r.id);
     if (!byId.has(key)) {
@@ -937,6 +967,13 @@ function mergeScheduleSwaps(remoteSwaps = []) {
       const existing = byId.get(key);
       if ((!existing.signatures || !existing.signatures.p1) && r.signatures && r.signatures.p1) {
         existing.signatures = r.signatures;
+        changed = true;
+      }
+      if ((!existing.applicantDay || !/^\d{4}-\d{2}-\d{2}$/.test(existing.applicantDate || '')) && r.applicantDate) {
+        existing.applicantDate = r.applicantDate;
+        existing.applicantDay = r.applicantDay;
+        existing.targetDate = r.targetDate;
+        existing.targetDay = r.targetDay;
         changed = true;
       }
     }
