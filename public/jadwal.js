@@ -994,15 +994,23 @@ const jadwalApp = {
       if (data.success) {
         this.showToast('🎉 Perubahan jadwal berhasil disetujui 4 Pihak & otomatis terkirim ke WhatsApp Group!', 'success');
         this.closeChangeScheduleModal();
-        await this.loadMatrix(true);
+        if (data.schedule && Array.isArray(data.schedule.officers)) {
+          this.cachedMatrix = data.schedule;
+          this.renderMatrixTable(data.schedule);
+        } else {
+          await this.loadMatrix(false);
+        }
       } else {
         this.showToast(data.error || 'Gagal menerapkan perubahan jadwal.', 'error');
-        if (btnSubmit) btnSubmit.disabled = false;
       }
     } catch (e) {
       console.error('Submit change request error:', e);
       this.showToast(`Error: ${e.message}`, 'error');
-      if (btnSubmit) btnSubmit.disabled = false;
+    } finally {
+      if (btnSubmit) {
+        btnSubmit.disabled = false;
+        this.updateValidationState();
+      }
     }
   },
 

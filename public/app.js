@@ -1472,7 +1472,7 @@ const app = {
     const reason = document.getElementById('cs-reason')?.value.trim() || 'Tukar jadwal MOD';
 
     const signatures = {};
-    for (const key of ['p1', 'p2', 'hrm', 'gm']) {
+    for (const key of ['p1', 'p2', 'gm', 'hrm']) {
       const pad = this.sigPads ? this.sigPads[key] : null;
       if (!pad || !pad.hasDrawn) {
         this.showToast(`Tanda tangan ${key.toUpperCase()} belum lengkap!`, 'error');
@@ -1517,16 +1517,24 @@ const app = {
       if (data.success) {
         this.showToast('🎉 Perubahan jadwal berhasil disetujui 4 Pihak & otomatis terkirim ke WhatsApp Group!', 'success');
         this.closeModal('modal-change-schedule');
-        await this.loadMatrixData(true);
-        await this.loadCurrentSchedule();
+        if (data.schedule && Array.isArray(data.schedule.officers)) {
+          this.cachedMatrix = data.schedule;
+          this.renderMatrixTable(data.schedule);
+        } else {
+          await this.loadMatrixData(this.matrixMonth, this.matrixYear, false);
+        }
+        await this.loadDutyData();
+        await this.loadScheduleSwaps();
       } else {
         this.showToast(data.error || 'Gagal menerapkan perubahan jadwal.', 'error');
-        if (btnSubmit) btnSubmit.disabled = false;
       }
     } catch (e) {
       console.error('Submit change request error:', e);
       this.showToast(`Error: ${e.message}`, 'error');
-      if (btnSubmit) btnSubmit.disabled = false;
+    } finally {
+      if (btnSubmit) {
+        btnSubmit.disabled = false;
+      }
     }
   },
 

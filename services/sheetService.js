@@ -311,8 +311,11 @@ function sendHttpsPost(url, payload) {
     const req = client.request(options, (res) => {
       // Handle Google Apps Script 302 redirect
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-        // Google redirect requires following GET or POST
-        return fetchUrl(res.headers.location).then(body => resolve({ statusCode: 200, body })).catch(reject);
+        return fetchUrl(res.headers.location).then(body => {
+          let parsedBody = body;
+          try { parsedBody = JSON.parse(body); } catch (e) {}
+          resolve({ statusCode: 200, body: parsedBody });
+        }).catch(reject);
       }
       let data = '';
       res.on('data', chunk => data += chunk);
@@ -336,7 +339,7 @@ function sendHttpsPost(url, payload) {
   });
 }
 
-async function syncToGoogleAppsScript(sheetName, officers) {
+async function syncToGoogleAppsScript(sheetName, officers, options = {}) {
   const config = storage.getConfig();
   const scriptUrl = config.spreadsheet && config.spreadsheet.scriptWebhookUrl;
 
@@ -344,17 +347,90 @@ async function syncToGoogleAppsScript(sheetName, officers) {
     return { success: false, reason: 'Script Webhook URL belum diatur di Pengaturan.' };
   }
 
+  const totalShifts = countScheduleShifts({ officers });
+  if (totalShifts === 0 && !options.forceOverwrite) {
+    console.warn(`[SYNC GUARD] Blocked syncToGoogleAppsScript for "${sheetName}": 0 shifts in payload.`);
+    return { success: false, reason: 'Sinkronisasi dibatalkan demi keamanan: data shift kosong.' };
+  }
+
   try {
     const payload = {
       action: 'save_schedule',
       sheetName,
       officers,
+      forceOverwrite: Boolean(options.forceOverwrite),
       timestamp: new Date().toISOString()
     };
     const res = await sendHttpsPost(scriptUrl, payload);
-    return { success: true, response: res.body };
+    const body = res && res.body;
+    const isOk = body && typeof body === 'object'
+      ? (body.status === 'success')
+      : (res && res.statusCode === 200 && !String(body || '').includes('<!DOCTYPE html>'));
+
+    if (!isOk) {
+      console.warn(`[SYNC] Google Apps Script returned non-success for "${sheetName}":`, typeof body === 'string' ? body.slice(0, 200) : body);
+    }
+    return {
+      success: Boolean(isOk),
+      response: body,
+      error: isOk ? null : (body && body.message ? body.message : 'Google Apps Script gagal memproses permintaan.')
+    };
   } catch (err) {
     console.error('Error syncing to Google Apps Script:', err);
+    return { success: false, error: err.message };
+  }
+}
+
+async function syncSwapToGoogleAppsScript(sheetName, cellUpdates, fallbackOfficers = null) {
+  const config = storage.getConfig();
+  const scriptUrl = config.spreadsheet && config.spreadsheet.scriptWebhookUrl;
+
+  if (!scriptUrl) {
+    return { success: false, reason: 'Script Webhook URL belum diatur di Pengaturan.' };
+  }
+
+  if (!Array.isArray(cellUpdates) || cellUpdates.length === 0) {
+    return { success: false, reason: 'Tidak ada perubahan sel untuk disinkronkan.' };
+  }
+
+  // Only include fallbackOfficers if it has a healthy number of shifts (anti-wipe guard for older Apps Script)
+  const safeFallbackOfficers = (Array.isArray(fallbackOfficers) && countScheduleShifts({ officers: fallbackOfficers }) >= 10)
+    ? fallbackOfficers
+    : undefined;
+
+  try {
+    const payload = {
+      action: 'swap_schedule',
+      sheetName,
+      cellUpdates,
+      officers: safeFallbackOfficers,
+      timestamp: new Date().toISOString()
+    };
+    const res = await sendHttpsPost(scriptUrl, payload);
+    const body = res && res.body;
+
+    // If deployed Apps Script is v1 (returned "Unknown action" / ignored), safely fallback to save_schedule ONLY if safeFallbackOfficers is valid
+    if (body && typeof body === 'object' && body.status === 'ignored' && safeFallbackOfficers) {
+      console.warn('[SYNC] Deployed Apps Script does not support surgical swap_schedule yet; falling back to guarded save_schedule.');
+      return await syncToGoogleAppsScript(sheetName, safeFallbackOfficers, { forceOverwrite: false });
+    }
+
+    const isOk = body && typeof body === 'object'
+      ? (body.status === 'success')
+      : (res && res.statusCode === 200 && !String(body || '').includes('<!DOCTYPE html>'));
+
+    if (!isOk) {
+      console.warn(`[SYNC SWAP] Google Apps Script warning for "${sheetName}":`, typeof body === 'string' ? body.slice(0, 200) : body);
+    }
+
+    return {
+      success: Boolean(isOk),
+      mode: (body && body.mode) || 'swap_schedule',
+      response: body,
+      error: isOk ? null : (body && body.message ? body.message : 'Google Apps Script belum diperbarui atau gagal memproses tukar jadwal.')
+    };
+  } catch (err) {
+    console.error('Error syncing swap to Google Apps Script:', err);
     return { success: false, error: err.message };
   }
 }
@@ -593,6 +669,29 @@ async function fetchScheduleFromGoogle(sheetName = null, forceLive = false) {
           const rows = parseCsv(csv);
           const parsed = parseSpreadsheetRows(rows, targetSheet);
           if (parsed && parsed.officers && parsed.officers.length > 0 && countScheduleShifts(parsed) > 0) {
+            const incomingShiftCount = countScheduleShifts(parsed);
+            const existingShiftCount = existingLocal ? countScheduleShifts(existingLocal) : 0;
+
+            // ANTI-WIPE GUARD: Jangan timpa jadwal lokal yang lengkap jika Google Sheet tiba-tiba kosong/hampir kosong!
+            if (existingShiftCount >= 15 && incomingShiftCount < Math.max(5, Math.floor(existingShiftCount * 0.35))) {
+              console.warn(`[FETCH GUARD] Ignored suspicious Google Sheet drop for "${targetSheet}": local=${existingShiftCount} shifts, remote=${incomingShiftCount} shifts.`);
+              return {
+                ...existingLocal,
+                sheetName: targetSheet,
+                syncWarning: `Perlindungan Anti-Hapus aktif: Google Sheet hanya terbaca ${incomingShiftCount} shift (lokal memiliki ${existingShiftCount} shift). Data lokal tetap dipertahankan.`
+              };
+            }
+
+            // ANTI-LAG GUARD: Jika baru saja ada tukar jadwal lokal (< 3 menit lalu), jangan langsung ditimpa balik oleh cache CSV Google yang tertinggal!
+            const lastSwapMs = existingLocal && existingLocal.lastSwapAt ? Date.parse(existingLocal.lastSwapAt) : 0;
+            if (lastSwapMs && (Date.now() - lastSwapMs) < 180000) {
+              console.log(`[FETCH GUARD] Preserving recent local swap for "${targetSheet}" (swapped ${Math.round((Date.now() - lastSwapMs) / 1000)}s ago) against Google CSV cache lag.`);
+              return {
+                ...existingLocal,
+                sheetName: targetSheet
+              };
+            }
+
             parsed.source = 'live_google_sheet';
             const enriched = enrichScheduleWithActiveMasters(parsed, existingLocal);
             saveLocalMonthSchedule(targetSheet, enriched);
@@ -1005,6 +1104,10 @@ async function applyScheduleChangeRequest({
     throw new Error('Nama petugas pemohon dan petugas pengganti wajib dipilih.');
   }
 
+  if (applicant.trim().toLowerCase() === target.trim().toLowerCase()) {
+    throw new Error('Petugas pemohon dan petugas pengganti tidak boleh orang yang sama.');
+  }
+
   const parseDay = (d) => {
     if (typeof d === 'number') return d;
     if (!d) return 0;
@@ -1022,71 +1125,111 @@ async function applyScheduleChangeRequest({
     throw new Error('Tanggal shift asal tidak valid.');
   }
 
-  let schedule = await fetchScheduleFromGoogle(sheetName);
-  if (!schedule || !schedule.officers) {
-    schedule = {
-      sheetName,
-      officers: storage.getAllOfficers().map(o => ({
-        name: o.name,
-        role: o.role || o.level,
-        shifts: {}
-      })),
-      lastUpdated: new Date().toISOString(),
-      source: 'app_database'
-    };
+  // Load freshest valid schedule (check local first, then live Google Sheet with anti-wipe guard)
+  const localBefore = storage.getCachedSchedule(sheetName) || loadLocalMonthSchedule(sheetName);
+  const localShiftCount = countScheduleShifts(localBefore);
+
+  let schedule = null;
+  try {
+    const liveSchedule = await fetchScheduleFromGoogle(sheetName, true);
+    if (liveSchedule && countScheduleShifts(liveSchedule) >= Math.max(5, Math.floor(localShiftCount * 0.5))) {
+      schedule = liveSchedule;
+    }
+  } catch (e) {
+    console.warn('[SWAP] Live fetch failed, using local schedule:', e.message);
   }
 
-  const officers = schedule.officers;
+  if (!schedule || countScheduleShifts(schedule) === 0) {
+    schedule = localBefore;
+  }
 
-  let officerApplicant = officers.find(o => (o.name || '').trim().toLowerCase() === applicant.trim().toLowerCase());
-  let officerTarget = officers.find(o => (o.name || '').trim().toLowerCase() === target.trim().toLowerCase());
+  const shiftsBeforeSwap = countScheduleShifts(schedule);
+  if (!schedule || !Array.isArray(schedule.officers) || shiftsBeforeSwap < 2) {
+    throw new Error(`Data jadwal untuk "${sheetName}" belum tersedia atau kosong (${shiftsBeforeSwap} shift). Penukaran dibatalkan demi mencegah kerusakan data di Web & Google Sheet.`);
+  }
+
+  // Deep clone officers so we don't mutate cached references until validated
+  const officers = schedule.officers.map(o => ({
+    ...o,
+    shifts: { ...(o.shifts || {}) }
+  }));
+
+  const officerApplicant = officers.find(o => (o.name || '').trim().toLowerCase() === applicant.trim().toLowerCase());
+  const officerTarget = officers.find(o => (o.name || '').trim().toLowerCase() === target.trim().toLowerCase());
 
   if (!officerApplicant) {
-    officerApplicant = { name: applicant, role: 'Petugas', shifts: {} };
-    officers.push(officerApplicant);
+    throw new Error(`Petugas pemohon "${applicant}" tidak ditemukan dalam jadwal ${sheetName}.`);
   }
   if (!officerTarget) {
-    officerTarget = { name: target, role: 'Petugas', shifts: {} };
-    officers.push(officerTarget);
+    throw new Error(`Petugas pengganti "${target}" tidak ditemukan dalam jadwal ${sheetName}.`);
   }
-
-  if (!officerApplicant.shifts) officerApplicant.shifts = {};
-  if (!officerTarget.shifts) officerTarget.shifts = {};
 
   const origApplicantShiftOnFrom = officerApplicant.shifts[dayFrom] || applicantShift;
   const origTargetShiftOnTo = dayTo ? (officerTarget.shifts[dayTo] || targetShift) : null;
 
+  const cellUpdates = [];
+
   if (dayFrom === dayTo || !dayTo) {
-    officerApplicant.shifts[dayFrom] = origTargetShiftOnTo || (origApplicantShiftOnFrom === 'MOD1' ? 'MOD2' : 'MOD1');
-    officerTarget.shifts[dayFrom] = origApplicantShiftOnFrom;
+    const newAppShift = origTargetShiftOnTo || (origApplicantShiftOnFrom === 'MOD1' ? 'MOD2' : 'MOD1');
+    const newTgtShift = origApplicantShiftOnFrom;
+    officerApplicant.shifts[dayFrom] = newAppShift;
+    officerTarget.shifts[dayFrom] = newTgtShift;
+
+    cellUpdates.push(
+      { officerName: officerApplicant.name, day: dayFrom, shift: newAppShift },
+      { officerName: officerTarget.name, day: dayFrom, shift: newTgtShift }
+    );
   } else {
+    // Move applicant's shift on dayFrom -> target
     officerTarget.shifts[dayFrom] = origApplicantShiftOnFrom;
     delete officerApplicant.shifts[dayFrom];
 
-    officerApplicant.shifts[dayTo] = origTargetShiftOnTo || applicantShift || 'MOD';
+    // Move target's shift on dayTo -> applicant
+    const newAppShiftOnTo = origTargetShiftOnTo || applicantShift || 'MOD';
+    officerApplicant.shifts[dayTo] = newAppShiftOnTo;
     delete officerTarget.shifts[dayTo];
+
+    cellUpdates.push(
+      { officerName: officerApplicant.name, day: dayFrom, shift: '' },
+      { officerName: officerTarget.name, day: dayFrom, shift: origApplicantShiftOnFrom },
+      { officerName: officerApplicant.name, day: dayTo, shift: newAppShiftOnTo },
+      { officerName: officerTarget.name, day: dayTo, shift: '' }
+    );
   }
 
-  schedule.lastUpdated = new Date().toISOString();
-  schedule.source = 'app_database';
+  const updatedSchedule = {
+    ...schedule,
+    sheetName,
+    officers,
+    lastUpdated: new Date().toISOString(),
+    lastSwapAt: new Date().toISOString(),
+    source: 'app_database'
+  };
 
-  saveLocalMonthSchedule(sheetName, schedule);
+  // Sanity check: never save if shift count collapsed
+  const shiftsAfterSwap = countScheduleShifts(updatedSchedule);
+  if (shiftsAfterSwap < Math.max(2, shiftsBeforeSwap - 2)) {
+    throw new Error(`Validasi keamanan gagal: jumlah shift turun drastis (${shiftsBeforeSwap} -> ${shiftsAfterSwap}). Penukaran dibatalkan.`);
+  }
 
+  saveLocalMonthSchedule(sheetName, updatedSchedule);
+
+  // Surgical sync to Google Sheets (only updates the 2-4 swapped cells!)
   let syncResult = null;
   try {
-    syncResult = await syncToGoogleAppsScript(sheetName, officers);
+    syncResult = await syncSwapToGoogleAppsScript(sheetName, cellUpdates, officers);
   } catch (e) {
-    console.warn('Sync to Google Apps Script warning:', e.message);
+    console.warn('Sync swap to Google Apps Script warning:', e.message);
   }
 
   const swapRecord = {
     id: `CHG-${Date.now()}`,
     sheetName,
-    applicant,
+    applicant: officerApplicant.name,
     applicantDate,
     applicantDay: dayFrom,
     applicantShift: origApplicantShiftOnFrom,
-    target,
+    target: officerTarget.name,
     targetDate,
     targetDay: dayTo || dayFrom,
     targetShift: origTargetShiftOnTo || targetShift,
@@ -1100,17 +1243,24 @@ async function applyScheduleChangeRequest({
     submittedBy,
     timestamp: new Date().toISOString(),
     status: 'APPROVED_AND_SYNCED',
-    googleSync: syncResult ? syncResult.success : false
+    googleSync: Boolean(syncResult && syncResult.success),
+    googleSyncDetail: syncResult ? (syncResult.error || syncResult.mode || 'ok') : 'skipped'
   };
 
   storage.saveScheduleSwap(swapRecord);
-  storage.addLog(`Perubahan jadwal MOD #${swapRecord.id} disetujui (4 Pihak) dan diterapkan ke sistem.`, 'system');
+  storage.addLog({
+    type: 'SWAP',
+    shift: 'ALL',
+    status: 'SUCCESS',
+    target: sheetName,
+    message: `Perubahan jadwal MOD #${swapRecord.id} (${officerApplicant.name} Tgl ${dayFrom} ⇄ ${officerTarget.name} Tgl ${dayTo || dayFrom}) disetujui 4 Pihak.`
+  });
 
   return {
     success: true,
     message: `Perubahan jadwal #${swapRecord.id} berhasil disetujui (4 Pihak) dan langsung diperbarui di Web & Google Drive!`,
     swapRecord,
-    schedule,
+    schedule: updatedSchedule,
     googleSync: syncResult
   };
 }
@@ -1122,6 +1272,7 @@ module.exports = {
   generateSmartSchedule,
   exportScheduleToCsv,
   syncToGoogleAppsScript,
+  syncSwapToGoogleAppsScript,
   getDutyForDate,
   testSheetConnection,
   extractSpreadsheetId,

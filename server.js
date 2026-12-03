@@ -136,7 +136,15 @@ app.post('/api/sheet/test-connection', async (req, res) => {
 // 4b. Save Custom Schedule (Directly created/edited from the app)
 app.post('/api/schedule/save', async (req, res) => {
   try {
-    const { sheetName = sheetService.getCurrentCalendarSheetName(), officers = [] } = req.body;
+    const { sheetName = sheetService.getCurrentCalendarSheetName(), officers = [], forceOverwrite = false } = req.body;
+    const incomingShifts = sheetService.countScheduleShifts({ officers });
+    if (incomingShifts === 0 && !forceOverwrite) {
+      return res.status(400).json({
+        success: false,
+        error: 'Penyimpanan dibatalkan demi keamanan: data jadwal yang dikirim kosong (0 shift).'
+      });
+    }
+
     const data = {
       sheetName,
       officers,
@@ -145,17 +153,17 @@ app.post('/api/schedule/save', async (req, res) => {
     };
     const ok = sheetService.saveLocalMonthSchedule(sheetName, data);
     
-    // Sync to Google Apps Script
+    // Sync to Google Apps Script (with anti-wipe guard)
     let syncResult = null;
     try {
-      syncResult = await sheetService.syncToGoogleAppsScript(sheetName, officers);
+      syncResult = await sheetService.syncToGoogleAppsScript(sheetName, officers, { forceOverwrite: Boolean(forceOverwrite) });
     } catch (e) {
       console.warn('Google Sheet Webhook sync:', e.message);
     }
 
     if (ok) {
       const gDriveMsg = (syncResult && syncResult.success) ? ' dan berhasil disinkronkan ke Google Spreadsheet!' : '';
-      res.json({ success: true, message: `Jadwal ${sheetName} berhasil disimpan${gDriveMsg}` });
+      res.json({ success: true, message: `Jadwal ${sheetName} berhasil disimpan${gDriveMsg}`, googleSync: syncResult });
     } else {
       res.status(500).json({ success: false, error: 'Gagal menyimpan jadwal.' });
     }
