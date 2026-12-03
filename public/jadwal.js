@@ -609,7 +609,7 @@ const jadwalApp = {
     if (!card) return;
 
     if (appName && targetName && dateFrom && dateTo) {
-      const shiftLabels = { 'MOD1': 'MOD 1 (Pagi 09:00)', 'MOD2': 'MOD 2 (Sore 16:00)', 'MOD': 'MOD (Sore 18:00)' };
+      const shiftLabels = { 'MOD1': 'MOD 1 (09:00 - 17:00)', 'MOD2': 'MOD 2 (16:00 - 23:00)', 'MOD': 'MOD (18:00 - 23:00)' };
       
       const p1NameEl = document.getElementById('prev-p1-name');
       const p1ShiftEl = document.getElementById('prev-p1-shift');
@@ -909,8 +909,8 @@ const jadwalApp = {
 
     const shiftLabels = {
       'MOD1': 'MOD 1 (Pagi 09:00 - 17:00 WIB)',
-      'MOD2': 'MOD 2 (Sore 16:00 - 00:00 WIB)',
-      'MOD': 'MOD (Sore 18:00 - 02:00 WIB)'
+      'MOD2': 'MOD 2 (Sore 16:00 - 23:00 WIB)',
+      'MOD': 'MOD (Sore 18:00 - 23:00 WIB)'
     };
 
     const portalUrl = 'https://mod.appsbee.my.id/jadwal';

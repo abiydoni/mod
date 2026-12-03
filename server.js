@@ -263,8 +263,8 @@ app.post('/api/schedule/change-request', swapLimiter, async (req, res) => {
     try {
       const shiftLabels = {
         'MOD1': 'MOD 1 (Pagi 09:00 - 17:00 WIB)',
-        'MOD2': 'MOD 2 (Sore 16:00 - 00:00 WIB)',
-        'MOD': 'MOD (Sore 18:00 - 02:00 WIB)'
+        'MOD2': 'MOD 2 (Sore 16:00 - 23:00 WIB)',
+        'MOD': 'MOD (Sore 18:00 - 23:00 WIB)'
       };
 
       const formatIndoDate = (dStr) => {
