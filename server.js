@@ -185,8 +185,11 @@ app.post('/api/schedule/save', authService.requireAuth, async (req, res) => {
     }
 
     if (ok) {
-      const gDriveMsg = (syncResult && syncResult.success) ? ' dan berhasil disinkronkan ke Google Spreadsheet!' : '';
-      res.json({ success: true, message: `Jadwal ${sheetName} berhasil disimpan${gDriveMsg}`, googleSync: syncResult });
+      const gDriveSynced = Boolean(syncResult && syncResult.success);
+      const gDriveMsg = gDriveSynced
+        ? ' dan berhasil disinkronkan ke Google Spreadsheet!'
+        : ` di Web, tetapi gagal sinkron ke Google Sheet (${(syncResult && (syncResult.error || syncResult.reason)) || 'Periksa Apps Script Webhook'}).`;
+      res.json({ success: true, googleSynced: gDriveSynced, message: `Jadwal ${sheetName} berhasil disimpan${gDriveMsg}`, googleSync: syncResult });
     } else {
       res.status(500).json({ success: false, error: 'Gagal menyimpan jadwal.' });
     }

@@ -363,17 +363,20 @@ async function syncToGoogleAppsScript(sheetName, officers, options = {}) {
     };
     const res = await sendHttpsPost(scriptUrl, payload);
     const body = res && res.body;
-    const isOk = body && typeof body === 'object'
-      ? (body.status === 'success')
-      : (res && res.statusCode === 200 && !String(body || '').includes('<!DOCTYPE html>'));
+    const isOk = Boolean(body && typeof body === 'object' && body.status === 'success');
+    const errText = isOk
+      ? null
+      : (body && typeof body === 'object' && body.message
+          ? body.message
+          : (typeof body === 'string' && body.trim() ? body.trim().slice(0, 200) : 'Google Apps Script gagal memproses permintaan.'));
 
     if (!isOk) {
-      console.warn(`[SYNC] Google Apps Script returned non-success for "${sheetName}":`, typeof body === 'string' ? body.slice(0, 200) : body);
+      console.warn(`[SYNC] Google Apps Script returned non-success for "${sheetName}":`, errText);
     }
     return {
-      success: Boolean(isOk),
+      success: isOk,
       response: body,
-      error: isOk ? null : (body && body.message ? body.message : 'Google Apps Script gagal memproses permintaan.')
+      error: errText
     };
   } catch (err) {
     console.error('Error syncing to Google Apps Script:', err);
@@ -415,19 +418,22 @@ async function syncSwapToGoogleAppsScript(sheetName, cellUpdates, fallbackOffice
       return await syncToGoogleAppsScript(sheetName, safeFallbackOfficers, { forceOverwrite: false });
     }
 
-    const isOk = body && typeof body === 'object'
-      ? (body.status === 'success')
-      : (res && res.statusCode === 200 && !String(body || '').includes('<!DOCTYPE html>'));
+    const isOk = Boolean(body && typeof body === 'object' && body.status === 'success');
+    const errText = isOk
+      ? null
+      : (body && typeof body === 'object' && body.message
+          ? body.message
+          : (typeof body === 'string' && body.trim() ? body.trim().slice(0, 200) : 'Google Apps Script belum diperbarui atau gagal memproses tukar jadwal.'));
 
     if (!isOk) {
-      console.warn(`[SYNC SWAP] Google Apps Script warning for "${sheetName}":`, typeof body === 'string' ? body.slice(0, 200) : body);
+      console.warn(`[SYNC SWAP] Google Apps Script warning for "${sheetName}":`, errText);
     }
 
     return {
-      success: Boolean(isOk),
-      mode: (body && body.mode) || 'swap_schedule',
+      success: isOk,
+      mode: (body && typeof body === 'object' && body.mode) || 'swap_schedule',
       response: body,
-      error: isOk ? null : (body && body.message ? body.message : 'Google Apps Script belum diperbarui atau gagal memproses tukar jadwal.')
+      error: errText
     };
   } catch (err) {
     console.error('Error syncing swap to Google Apps Script:', err);
