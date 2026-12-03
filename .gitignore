@@ -12,6 +12,7 @@ lerna-debug.log*
 
 # Logs and runtime data
 *.log
+data/.session_secret
 data/logs.json
 data/dispatch_history.json
 data/locks/

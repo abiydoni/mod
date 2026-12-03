@@ -5,22 +5,45 @@ const storage = require('./services/storageService');
 const sheetService = require('./services/sheetService');
 const waService = require('./services/waService');
 const scheduler = require('./services/schedulerService');
+const authService = require('./services/authService');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-app.use(cors());
-app.use(express.json());
+app.disable('x-powered-by');
+app.use(authService.securityHeaders);
+app.use(cors({ origin: false }));
+app.use(express.json({ limit: '2mb' }));
+app.use(authService.attachUser);
 app.use(express.static(path.join(__dirname, 'public')));
+
+const loginLimiter = authService.createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: 'Terlalu banyak percobaan login gagal. Coba lagi dalam 15 menit.'
+});
+
+const swapLimiter = authService.createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  message: 'Terlalu banyak pengajuan tukar jadwal dari perangkat ini. Coba lagi beberapa menit lagi.'
+});
 
 // Public Read-Only Mobile Schedule Routes (No Login Required)
 app.get(['/jadwal', '/mobile', '/public'], (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'jadwal.html'));
 });
 
-// 1. System Status
+// 1. System Status (Public minimal health check; details only when authenticated)
 app.get('/api/status', (req, res) => {
   const schedulerStatus = scheduler.getSchedulerStatus();
+  if (!req.user) {
+    return res.json({
+      status: 'OK',
+      app: 'MOD WA Scheduler Web',
+      time: schedulerStatus.currentTime
+    });
+  }
   const config = storage.getConfig();
   res.json({
     status: 'OK',
@@ -29,11 +52,9 @@ app.get('/api/status', (req, res) => {
     scheduler: schedulerStatus,
     gateway: {
       enabled: config.waGateway?.enabled,
-      targetNumber: config.waGateway?.targetNumber,
-      apiUrl: config.waGateway?.apiUrl
+      targetNumber: config.waGateway?.targetNumber
     },
     spreadsheet: {
-      id: config.spreadsheet?.spreadsheetId,
       activeSheet: config.spreadsheet?.activeSheetName
     }
   });
@@ -53,7 +74,7 @@ app.get('/api/schedule/current', async (req, res) => {
 });
 
 // 3. Get Duty for a Specific Date
-app.get('/api/schedule/duty', async (req, res) => {
+app.get('/api/schedule/duty', authService.requireAuth, async (req, res) => {
   try {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     const dateParam = req.query.date || new Date();
@@ -73,7 +94,7 @@ app.get('/api/schedule/duty', async (req, res) => {
 });
 
 // 4. Force Sync Google Sheet (Current Month + Next Month)
-app.post('/api/schedule/sync', async (req, res) => {
+app.post('/api/schedule/sync', authService.requireAuth, async (req, res) => {
   try {
     const config = storage.getConfig();
     const calSheet = sheetService.getCurrentCalendarSheetName();
@@ -125,7 +146,7 @@ app.post('/api/schedule/sync', async (req, res) => {
 });
 
 // 4a. Test Google Sheet / Email Connection Check
-app.post('/api/sheet/test-connection', async (req, res) => {
+app.post('/api/sheet/test-connection', authService.requireAdmin, async (req, res) => {
   try {
     const { sheetUrl, scriptWebhookUrl, sheetName = sheetService.getCurrentCalendarSheetName() } = req.body;
     const testResult = await sheetService.testSheetConnection({ sheetUrl, scriptWebhookUrl, sheetName });
@@ -136,7 +157,7 @@ app.post('/api/sheet/test-connection', async (req, res) => {
 });
 
 // 4b. Save Custom Schedule (Directly created/edited from the app)
-app.post('/api/schedule/save', async (req, res) => {
+app.post('/api/schedule/save', authService.requireAuth, async (req, res) => {
   try {
     const { sheetName = sheetService.getCurrentCalendarSheetName(), officers = [], forceOverwrite = false } = req.body;
     const incomingShifts = sheetService.countScheduleShifts({ officers });
@@ -175,7 +196,7 @@ app.post('/api/schedule/save', async (req, res) => {
 });
 
 // 4c. Generate Smart Auto Schedule (In-Memory Draft, only saved on explicit user Save)
-app.post('/api/schedule/generate', async (req, res) => {
+app.post('/api/schedule/generate', authService.requireAuth, async (req, res) => {
   try {
     const now = new Date();
     const curMonthName = sheetService.MONTH_NAMES[now.getMonth()];
@@ -192,7 +213,7 @@ app.post('/api/schedule/generate', async (req, res) => {
 });
 
 // 4d. Check if Schedule for a Month Exists in System
-app.get('/api/schedule/check', (req, res) => {
+app.get('/api/schedule/check', authService.requireAuth, (req, res) => {
   try {
     const sheetName = req.query.sheet;
     const exists = sheetService.hasSavedSchedule(sheetName);
@@ -209,7 +230,7 @@ app.get('/api/schedule/check', (req, res) => {
 });
 
 // 4d. Apply Paperless Change Schedule Request (4-Tier E-Signature Approved & Auto-Sent to WA Group)
-app.post('/api/schedule/change-request', async (req, res) => {
+app.post('/api/schedule/change-request', swapLimiter, async (req, res) => {
   try {
     const {
       sheetName = sheetService.getCurrentCalendarSheetName(),
@@ -299,7 +320,7 @@ app.post('/api/schedule/change-request', async (req, res) => {
 });
 
 // 4e. Get Change Schedule History / Audit Logs
-app.get('/api/schedule/swaps', (req, res) => {
+app.get('/api/schedule/swaps', authService.requireAuth, (req, res) => {
   try {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     const swaps = storage.getScheduleSwaps();
@@ -310,7 +331,7 @@ app.get('/api/schedule/swaps', (req, res) => {
 });
 
 // 4d. Export Schedule as CSV (for Excel / Google Sheets)
-app.get('/api/schedule/export', async (req, res) => {
+app.get('/api/schedule/export', authService.requireAuth, async (req, res) => {
   try {
     const sheetName = req.query.sheet || sheetService.getCurrentCalendarSheetName();
     const schedule = await sheetService.fetchScheduleFromGoogle(sheetName);
@@ -327,10 +348,15 @@ app.get('/api/schedule/export', async (req, res) => {
 app.get('/api/officers', (req, res) => {
   const onlyActive = req.query.active === 'true';
   const list = storage.getAllOfficers(onlyActive);
+  if (!req.user) {
+    // Public mobile portal only needs name/role/level (strip private phone numbers)
+    const publicList = list.map(({ phone, ...rest }) => rest);
+    return res.json({ officers: publicList });
+  }
   res.json({ officers: list });
 });
 
-app.post('/api/officers', (req, res) => {
+app.post('/api/officers', authService.requireAuth, (req, res) => {
   const result = storage.addOfficer(req.body);
   if (result.success) {
     res.json(result);
@@ -339,7 +365,7 @@ app.post('/api/officers', (req, res) => {
   }
 });
 
-app.put('/api/officers/:id', (req, res) => {
+app.put('/api/officers/:id', authService.requireAuth, (req, res) => {
   const result = storage.updateOfficer(req.params.id, req.body);
   if (result.success) {
     res.json(result);
@@ -348,7 +374,7 @@ app.put('/api/officers/:id', (req, res) => {
   }
 });
 
-app.delete('/api/officers/:id', (req, res) => {
+app.delete('/api/officers/:id', authService.requireAuth, (req, res) => {
   const result = storage.deleteOfficer(req.params.id);
   if (result.success) {
     res.json(result);
@@ -358,7 +384,7 @@ app.delete('/api/officers/:id', (req, res) => {
 });
 
 // 5. Preview WA Message
-app.post('/api/preview', async (req, res) => {
+app.post('/api/preview', authService.requireAuth, async (req, res) => {
   try {
     const { shift = 'ALL', date = null, sheet = null } = req.body;
     const targetDate = date || new Date();
@@ -383,7 +409,7 @@ app.post('/api/preview', async (req, res) => {
 });
 
 // 6. Manual Send Shift Message to WA
-app.post('/api/send/shift', async (req, res) => {
+app.post('/api/send/shift', authService.requireAuth, async (req, res) => {
   try {
     const { shift = 'ALL', date = null, sheet = null } = req.body;
     const targetDate = date || new Date();
@@ -404,7 +430,7 @@ app.post('/api/send/shift', async (req, res) => {
 });
 
 // 7. Send Custom Message
-app.post('/api/send/custom', async (req, res) => {
+app.post('/api/send/custom', authService.requireAuth, async (req, res) => {
   try {
     const { message } = req.body;
     if (!message || !message.trim()) {
@@ -425,24 +451,47 @@ app.post('/api/send/custom', async (req, res) => {
 });
 
 // 8. Logs
-app.get('/api/logs', (req, res) => {
+app.get('/api/logs', authService.requireAuth, (req, res) => {
   const limit = parseInt(req.query.limit || '100', 10);
   const logs = storage.getLogs(limit);
   res.json({ logs });
 });
 
-// 9. Config
-app.get('/api/config', (req, res) => {
-  res.json(storage.getConfig());
+// 9. Config (Protected + API Key Masking)
+app.get('/api/config', authService.requireAuth, (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const sanitized = authService.sanitizeConfigForClient(storage.getConfig(), req.user.role);
+  res.json(sanitized);
 });
 
-app.post('/api/config', (req, res) => {
+app.post('/api/config', authService.requireAdmin, (req, res) => {
   try {
-    const newConfig = req.body;
+    const existingConfig = storage.getConfig() || {};
+    const incoming = req.body || {};
+    const newConfig = {
+      ...existingConfig,
+      ...incoming,
+      spreadsheet: {
+        ...(existingConfig.spreadsheet || {}),
+        ...(incoming.spreadsheet || {})
+      },
+      waGateway: {
+        ...(existingConfig.waGateway || {}),
+        ...(incoming.waGateway || {})
+      }
+    };
+
+    // Preserve real API Key if client submitted empty or masked placeholder
+    const incomingKey = incoming.waGateway ? incoming.waGateway.apiKey : '';
+    if (!incomingKey || authService.isMaskedSecret(incomingKey)) {
+      newConfig.waGateway.apiKey = (existingConfig.waGateway && existingConfig.waGateway.apiKey) || '';
+    }
+    delete newConfig.waGateway.hasApiKey;
+
     const ok = storage.saveConfig(newConfig);
     if (ok) {
       scheduler.initScheduler(); // Re-init scheduler with new timing
-      const savedConfig = storage.getConfig();
+      const savedConfig = authService.sanitizeConfigForClient(storage.getConfig(), req.user.role);
       res.json({ success: true, message: 'Konfigurasi berhasil disimpan ke Database dan Scheduler diperbarui.', config: savedConfig });
     } else {
       res.status(500).json({ success: false, error: 'Gagal menyimpan konfigurasi.' });
@@ -453,11 +502,12 @@ app.post('/api/config', (req, res) => {
 });
 
 // 10. Authentication & User Management
-app.post('/api/auth/login', (req, res) => {
+app.post('/api/auth/login', loginLimiter, (req, res) => {
   try {
-    const { username, password } = req.body;
+    const { username, password } = req.body || {};
     const user = storage.authenticateUser(username, password);
     if (user) {
+      authService.setSessionCookie(req, res, user);
       res.json({
         success: true,
         user,
@@ -474,14 +524,24 @@ app.post('/api/auth/login', (req, res) => {
   }
 });
 
-app.post('/api/auth/change-password', (req, res) => {
+app.post('/api/auth/logout', (req, res) => {
+  authService.clearSessionCookie(req, res);
+  res.json({ success: true, message: 'Berhasil logout.' });
+});
+
+app.get('/api/auth/me', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  if (!req.user) {
+    return res.status(401).json({ authenticated: false, user: null });
+  }
+  res.json({ authenticated: true, user: req.user });
+});
+
+app.post('/api/auth/change-password', authService.requireAuth, (req, res) => {
   try {
-    const { userId, username, currentPassword, newPassword } = req.body;
-    let targetId = userId;
-    if (!targetId && username) {
-      const u = storage.findUserByUsername(username);
-      if (u) targetId = u.id;
-    }
+    const { currentPassword, newPassword } = req.body || {};
+    // Only allow authenticated user to change their OWN password
+    const targetId = req.user.id;
     const result = storage.changePassword(targetId, currentPassword, newPassword);
     if (result.success) {
       res.json(result);
@@ -493,8 +553,8 @@ app.post('/api/auth/change-password', (req, res) => {
   }
 });
 
-// Users CRUD (Admin)
-app.get('/api/users', (req, res) => {
+// Users CRUD (Admin Only)
+app.get('/api/users', authService.requireAdmin, (req, res) => {
   try {
     const users = storage.getAllUsers();
     res.json({ success: true, users });
@@ -503,7 +563,7 @@ app.get('/api/users', (req, res) => {
   }
 });
 
-app.post('/api/users', (req, res) => {
+app.post('/api/users', authService.requireAdmin, (req, res) => {
   try {
     const { username, name, password, role } = req.body;
     const result = storage.addUser({ username, name, password, role });
@@ -517,7 +577,7 @@ app.post('/api/users', (req, res) => {
   }
 });
 
-app.put('/api/users/:id', (req, res) => {
+app.put('/api/users/:id', authService.requireAdmin, (req, res) => {
   try {
     const { id } = req.params;
     const { name, role } = req.body;
@@ -532,7 +592,7 @@ app.put('/api/users/:id', (req, res) => {
   }
 });
 
-app.post('/api/users/:id/reset-password', (req, res) => {
+app.post('/api/users/:id/reset-password', authService.requireAdmin, (req, res) => {
   try {
     const { id } = req.params;
     const { newPassword } = req.body;
@@ -547,7 +607,7 @@ app.post('/api/users/:id/reset-password', (req, res) => {
   }
 });
 
-app.delete('/api/users/:id', (req, res) => {
+app.delete('/api/users/:id', authService.requireAdmin, (req, res) => {
   try {
     const { id } = req.params;
     const result = storage.deleteUser(id);

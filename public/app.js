@@ -49,24 +49,28 @@ const app = {
     this.checkAuth();
   },
 
-  checkAuth() {
-    let userJson = localStorage.getItem('mod_auth_user');
-    if (!userJson) {
-      // Auto-initialize default admin session
-      const defaultUser = { id: 1, username: 'admin', name: 'Administrator MOD', role: 'admin' };
-      localStorage.setItem('mod_auth_user', JSON.stringify(defaultUser));
-      userJson = JSON.stringify(defaultUser);
-    }
+  async checkAuth() {
     try {
-      this.currentUser = JSON.parse(userJson);
-      this.updateUserProfileUI();
-      this.hideLoginOverlay();
+      const res = await fetch('/api/auth/me', { credentials: 'same-origin' });
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.authenticated && data.user) {
+          this.currentUser = data.user;
+          localStorage.setItem('mod_auth_user', JSON.stringify(data.user));
+          this.updateUserProfileUI();
+          this.hideLoginOverlay();
+          this.loadInitialData();
+          return;
+        }
+      }
     } catch (e) {
-      this.currentUser = { id: 1, username: 'admin', name: 'Administrator MOD', role: 'admin' };
-      this.updateUserProfileUI();
-      this.hideLoginOverlay();
+      console.warn('Auth check failed:', e.message);
     }
-    this.loadInitialData();
+
+    // Not authenticated -> require real login
+    localStorage.removeItem('mod_auth_user');
+    this.currentUser = null;
+    this.showLoginOverlay();
   },
 
   showLoginOverlay() {
@@ -96,15 +100,18 @@ const app = {
     this.setProgress(30);
 
     // Load all data in parallel for instant page render (<50ms)
-    await Promise.allSettled([
+    const tasks = [
       this.loadConfig(),
       this.loadDutyData(),
       this.loadMatrixData(),
       this.loadMasterOfficers(),
       this.loadLogs(),
-      this.loadUsersList(),
       this.loadScheduleSwaps()
-    ]);
+    ];
+    if (this.currentUser && this.currentUser.role === 'admin') {
+      tasks.push(this.loadUsersList());
+    }
+    await Promise.allSettled(tasks);
 
     this.setProgress(100, false);
     this.updateStatusPills();
@@ -603,7 +610,12 @@ const app = {
         if (waUrlEl) waUrlEl.value = this.config.waGateway.apiUrl || '';
 
         const waKeyEl = document.getElementById('cfg-wa-key');
-        if (waKeyEl) waKeyEl.value = this.config.waGateway.apiKey || '';
+        if (waKeyEl) {
+          waKeyEl.value = this.config.waGateway.apiKey || '';
+          if (this.config.waGateway.hasApiKey) {
+            waKeyEl.placeholder = 'Biarkan bertanda •••• atau kosong untuk tetap pakai API Key saat ini';
+          }
+        }
 
         const waSessionEl = document.getElementById('cfg-wa-session');
         if (waSessionEl) waSessionEl.value = this.config.waGateway.sessionId || '';
@@ -3279,8 +3291,11 @@ const app = {
     }
   },
 
-  logout(e) {
+  async logout(e) {
     if (e && e.stopPropagation) e.stopPropagation();
+    try {
+      await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+    } catch (err) {}
     localStorage.removeItem('mod_auth_user');
     this.currentUser = null;
     this.hideUserDropdown();
