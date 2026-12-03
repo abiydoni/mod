@@ -523,6 +523,21 @@ const jadwalApp = {
     if (appSelect) appSelect.innerHTML = optionsHtml;
     if (targetSelect) targetSelect.innerHTML = optionsHtml;
 
+    // Reset stale inputs from previous swap session
+    const dateFromEl = document.getElementById('cs-date-from');
+    const dateToEl = document.getElementById('cs-date-to');
+    const reasonEl = document.getElementById('cs-reason');
+    const previewCard = document.getElementById('cs-swap-preview-card');
+    const b1 = document.getElementById('cs-p1-badge');
+    const b2 = document.getElementById('cs-p2-badge');
+    if (dateFromEl) dateFromEl.innerHTML = '<option value="">-- Pilih Nama Petugas Dahulu --</option>';
+    if (dateToEl) dateToEl.innerHTML = '<option value="">-- Pilih Nama Pengganti Dahulu --</option>';
+    if (reasonEl) reasonEl.value = '';
+    if (previewCard) previewCard.classList.add('hidden');
+    if (b1) { b1.innerHTML = ''; b1.classList.add('hidden'); }
+    if (b2) { b2.innerHTML = ''; b2.classList.add('hidden'); }
+    document.querySelectorAll('.cs-chip.active').forEach(btn => btn.classList.remove('active'));
+
     document.getElementById('modal-change-schedule')?.classList.remove('hidden');
         
     // Re-initialize / re-scale canvas dimensions after modal unhides
@@ -792,6 +807,7 @@ const jadwalApp = {
     const shiftKey = selectedOpt?.getAttribute('data-shift') || 'MOD';
     const shiftSelect = document.getElementById('cs-shift-to');
     if (shiftSelect && shiftKey) shiftSelect.value = shiftKey;
+    this.updateSwapPreview();
     this.updateValidationState();
   },
 
@@ -971,8 +987,11 @@ const jadwalApp = {
 
     try {
       const waMessage = this.buildChangeScheduleMessage();
+      const activeSheetName = (this.cachedMatrix && this.cachedMatrix.sheetName)
+        ? this.cachedMatrix.sheetName
+        : `${this.matrixMonth} ${this.matrixYear}`;
       const payload = {
-        sheetName: `${this.matrixMonth} ${this.matrixYear}`,
+        sheetName: activeSheetName,
         applicant,
         applicantDate: dateFrom,
         applicantShift: shiftFrom,

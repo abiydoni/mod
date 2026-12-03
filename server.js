@@ -42,6 +42,7 @@ app.get('/api/status', (req, res) => {
 // 2. Get Current Schedule Data
 app.get('/api/schedule/current', async (req, res) => {
   try {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     const sheetName = req.query.sheet;
     const force = req.query.force === 'true' || req.query.force === '1';
     const schedule = await sheetService.fetchScheduleFromGoogle(sheetName, force);
@@ -54,6 +55,7 @@ app.get('/api/schedule/current', async (req, res) => {
 // 3. Get Duty for a Specific Date
 app.get('/api/schedule/duty', async (req, res) => {
   try {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     const dateParam = req.query.date || new Date();
     const force = req.query.force === 'true' || req.query.force === '1';
     const sheetName = req.query.sheet || sheetService.getSheetNameForDate(dateParam);
