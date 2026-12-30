@@ -10,8 +10,8 @@
   <link rel="icon" type="image/x-icon" href="favicon.ico">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="apple-touch-icon" href="logo.png">
-  <link rel="stylesheet" href="style.css?v=1.8.15">
-  <link rel="stylesheet" href="jadwal.css?v=1.8.10">
+  <link rel="stylesheet" href="style.css?v=1.8.16">
+  <link rel="stylesheet" href="jadwal.css?v=1.8.11">
 </head>
 <body>
   <!-- Top Global Progress Indicator -->
@@ -938,9 +938,9 @@
           </div>
 
           <div class="form-group mb-1">
-            <label for="cs-date-from">📅 Tanggal Shift Asal (Otomatis Terdeteksi):</label>
+            <label for="cs-date-from">📅 Jadwal Shift Asal:</label>
             <select id="cs-date-from" class="form-input" onchange="app.onDateFromChange()" disabled>
-              <option value="">-- Pilih Nama Petugas Dahulu --</option>
+              <option value="">-- Pilih nama terlebih dahulu --</option>
             </select>
             <div id="cs-date-from-hint" class="cs-auto-hint hidden"></div>
             <input type="hidden" id="cs-shift-from" value="MOD">
@@ -967,9 +967,9 @@
           </div>
 
           <div class="form-group mb-1">
-            <label for="cs-date-to">📅 Tanggal Shift Pengganti (Otomatis Terdeteksi):</label>
+            <label for="cs-date-to">📅 Jadwal Shift Pengganti:</label>
             <select id="cs-date-to" class="form-input" onchange="app.onDateToChange()" disabled>
-              <option value="">-- Pilih Nama Pengganti Dahulu --</option>
+              <option value="">-- Pilih nama terlebih dahulu --</option>
             </select>
             <div id="cs-date-to-hint" class="cs-auto-hint hidden"></div>
             <input type="hidden" id="cs-shift-to" value="MOD">
@@ -1215,6 +1215,6 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden"></div>
 
-  <script src="app.js?v=1.8.21"></script>
+  <script src="app.js?v=1.8.22"></script>
 </body>
 </html>

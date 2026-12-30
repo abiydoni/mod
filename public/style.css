@@ -1489,8 +1489,6 @@ textarea {
   max-width: 440px;
 }
 
-#modal-change-schedule .modal-box,
-#modal-change-schedule .modal-box-large,
 #modal-change-schedule .cs-clean-sheet {
   max-width: 100% !important;
   width: 100% !important;
@@ -1499,6 +1497,68 @@ textarea {
   border-radius: 0 !important;
   padding: 0 !important;
   border: none !important;
+}
+
+#modal-change-schedule .modal-box,
+#modal-change-schedule .modal-box-large {
+  width: 94% !important;
+  max-width: 780px !important;
+  height: auto !important;
+  max-height: 92vh !important;
+  border-radius: 16px !important;
+  padding: 0 !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  background: #0f172a !important;
+  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.75) !important;
+  overflow: hidden !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+#modal-change-schedule .modal-box .modal-header {
+  padding: 16px 22px !important;
+  margin-bottom: 0 !important;
+  background: #111827 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+  flex-shrink: 0 !important;
+}
+
+#modal-change-schedule .modal-box .modal-body {
+  padding: 18px 22px !important;
+  overflow-y: auto !important;
+  flex: 1 !important;
+}
+
+#modal-change-schedule .form-section-card {
+  background: #131d31 !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-radius: 12px !important;
+  padding: 16px 18px !important;
+  margin-bottom: 14px !important;
+}
+
+#modal-change-schedule .form-section-title {
+  display: block;
+  font-size: 0.88rem;
+  font-weight: 700;
+  margin-bottom: 12px;
+}
+
+#modal-change-schedule .form-section-card .form-group {
+  margin-bottom: 12px;
+}
+
+#modal-change-schedule .form-section-card .form-group:last-child {
+  margin-bottom: 0;
+}
+
+#modal-change-schedule .modal-footer-scrollable {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 14px;
+  margin-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .modal-header {

@@ -616,40 +616,26 @@ const jadwalApp = {
     return results;
   },
 
-  buildOfficerOptionsHtml(officers, excludedName = '', placeholder = '-- Pilih Nama Petugas --') {
+  buildOfficerOptionsHtml(officers, excludedName = '', placeholder = '-- Pilih Nama --') {
     const sorted = this.sortOfficersByLevel(officers || []);
     const exclLower = String(excludedName || '').trim().toLowerCase();
 
     const activeOpts = [];
-    const emptyOpts = [];
-
     sorted.forEach(o => {
       const name = String(o.name || '').trim();
       if (!name) return;
+      if (exclLower && name.toLowerCase() === exclLower) return;
       const detected = this.getDetectedDatesForOfficer(name);
-      const isExcluded = Boolean(exclLower) && name.toLowerCase() === exclLower;
-
       if (detected.length > 0) {
-        const previewDates = detected.slice(0, 3).map(x => x.shortLabel).join(', ');
-        const extra = detected.length > 3 ? `, +${detected.length - 3} lainnya` : '';
-        if (isExcluded) {
-          activeOpts.push(`<option value="${this.escapeHtml(name)}" disabled>${this.escapeHtml(name)} — (Sudah dipilih di pihak lain)</option>`);
-        } else {
-          activeOpts.push(`<option value="${this.escapeHtml(name)}">${this.escapeHtml(name)} — ${this.escapeHtml(previewDates + extra)}</option>`);
-        }
-      } else {
-        emptyOpts.push(`<option value="" disabled>${this.escapeHtml(name)} — (Tidak ada jadwal MOD tersisa)</option>`);
+        activeOpts.push(`<option value="${this.escapeHtml(name)}">${this.escapeHtml(name)}</option>`);
       }
     });
 
     let html = `<option value="">${this.escapeHtml(placeholder)}</option>`;
     if (activeOpts.length > 0) {
-      html += `<optgroup label="✅ Petugas dengan Jadwal MOD Aktif (${activeOpts.length})">${activeOpts.join('')}</optgroup>`;
+      html += activeOpts.join('');
     } else {
-      html += '<option value="" disabled>⚠️ Tidak ada petugas dengan jadwal MOD tersisa di periode ini</option>';
-    }
-    if (emptyOpts.length > 0) {
-      html += `<optgroup label="⛔ Tidak Ada Jadwal MOD Tersisa (${emptyOpts.length})">${emptyOpts.join('')}</optgroup>`;
+      html += '<option value="" disabled>Tidak ada petugas terjadwal di periode ini</option>';
     }
     return html;
   },
@@ -682,10 +668,9 @@ const jadwalApp = {
     const periodBadge = document.getElementById('cs-period-badge');
     if (periodBadge) {
       if (period.isPastMonth) {
-        periodBadge.innerHTML = `<span>⚠️ Periode <strong>${this.escapeHtml(period.monthId)} ${period.year}</strong> sudah berlalu — pilih bulan aktif untuk tukar jadwal.</span>`;
+        periodBadge.innerHTML = `<span>⚠️ Periode <strong>${this.escapeHtml(period.monthId)} ${period.year}</strong> sudah berlalu</span>`;
       } else {
-        const activeCount = (officers || []).filter(o => this.getDetectedDatesForOfficer(o.name).length > 0).length;
-        periodBadge.innerHTML = `<span>📅 Deteksi otomatis: <strong>${this.escapeHtml(period.monthId)} ${period.year}</strong></span><span>✅ ${activeCount} petugas terjadwal</span>`;
+        periodBadge.innerHTML = `<span>📅 Periode Jadwal: <strong>${this.escapeHtml(period.monthId)} ${period.year}</strong></span>`;
       }
     }
   },
@@ -797,30 +782,23 @@ const jadwalApp = {
       : (this.masterOfficers || []);
 
     const officer = officers.find(o => (o.name || '').toLowerCase().trim() === name.toLowerCase());
-    const detected = this.getDetectedDatesForOfficer(name);
-
-    let levelBadge = '';
-    let roleHtml = '';
     if (officer) {
       const normLevel = this.normalizeLevel(officer.level);
-      levelBadge = '<span class="badge badge-supervisor">Supervisor</span>';
+      let levelBadge = '<span class="badge badge-supervisor">Supervisor</span>';
       if (normLevel === 'Manager') levelBadge = '<span class="badge badge-manager">Manager</span>';
       else if (normLevel === 'Asst Manager') levelBadge = '<span class="badge badge-asst-manager">Asst Manager</span>';
-      roleHtml = `<span class="cs-officer-role">${this.escapeHtml(officer.role || 'Petugas MOD')}</span>`;
+
+      badgeEl.innerHTML = `
+        <div class="cs-officer-info-pill">
+          ${levelBadge}
+          <span class="cs-officer-role">${this.escapeHtml(officer.role || 'Petugas MOD')}</span>
+        </div>
+      `;
+      badgeEl.classList.remove('hidden');
+    } else {
+      badgeEl.innerHTML = '';
+      badgeEl.classList.add('hidden');
     }
-
-    const datesHtml = detected.length > 0
-      ? `<div class="cs-detected-dates"><span>📅 Terdeteksi:</span>${detected.map(d => `<span class="cs-detected-chip ${d.isFullDouble ? 'chip-mod12' : ''}">${this.escapeHtml(d.shortLabel)}</span>`).join('')}</div>`
-      : '<div class="cs-detected-dates" style="color:#fbbf24;">⚠️ Tidak ada jadwal MOD aktif di bulan ini</div>';
-
-    badgeEl.innerHTML = `
-      <div class="cs-officer-info-pill">
-        ${levelBadge}
-        ${roleHtml}
-      </div>
-      ${datesHtml}
-    `;
-    badgeEl.classList.remove('hidden');
   },
 
   isFullDoubleShift(s) {
@@ -1140,9 +1118,7 @@ const jadwalApp = {
     if (!dateSelect) return;
 
     if (!officerName) {
-      dateSelect.innerHTML = isP1
-        ? '<option value="">-- Pilih Nama Petugas Dahulu --</option>'
-        : '<option value="">-- Pilih Nama Pengganti Dahulu --</option>';
+      dateSelect.innerHTML = '<option value="">-- Pilih nama terlebih dahulu --</option>';
       dateSelect.disabled = true;
       dateSelect.classList.remove('cs-select-auto-locked');
       if (shiftEl) shiftEl.value = '';
@@ -1157,7 +1133,7 @@ const jadwalApp = {
     if (detectedDates.length === 0 || availableShifts.length === 0) {
       const msg = period.isPastMonth
         ? 'Periode bulan ini sudah berlalu'
-        : 'Tidak ada jadwal MOD tersisa di bulan ini';
+        : 'Tidak ada jadwal MOD tersisa';
       dateSelect.innerHTML = `<option value="">-- ${msg} --</option>`;
       dateSelect.disabled = true;
       dateSelect.classList.remove('cs-select-auto-locked');
@@ -1178,14 +1154,13 @@ const jadwalApp = {
       dateSelect.classList.add('cs-select-auto-locked');
       if (shiftEl) shiftEl.value = only.shift;
       if (hintEl) {
-        hintEl.innerText = '✅ Otomatis terdeteksi & dikunci sesuai jadwal MOD resmi.';
+        hintEl.innerText = '✅ Otomatis terdeteksi (1 jadwal MOD)';
         hintEl.classList.remove('hidden', 'hint-warn');
       }
       return;
     }
 
     if (detectedDates.length === 1 && availableShifts.length > 1) {
-      // Single date with MOD 1 & 2 -> lock to that exact date, auto-select Full Day, allow switching Full / MOD1 / MOD2
       dateSelect.innerHTML = availableShifts.map((s, idx) =>
         `<option value="${s.dateStr}" data-shift="${s.shift}"${idx === 0 ? ' selected' : ''}>${this.escapeHtml(s.label)}</option>`
       ).join('');
@@ -1194,21 +1169,20 @@ const jadwalApp = {
       dateSelect.classList.add('cs-select-auto-locked');
       if (shiftEl) shiftEl.value = availableShifts[0].shift;
       if (hintEl) {
-        hintEl.innerText = '✅ Tanggal MOD 1 & 2 terdeteksi otomatis (bisa pilih Full Day atau Hanya MOD 1 / MOD 2).';
+        hintEl.innerText = '✅ Otomatis terdeteksi · pilih Full Day atau setengah shift';
         hintEl.classList.remove('hidden', 'hint-warn');
       }
       return;
     }
 
-    // Multiple real MOD dates -> user can ONLY choose from their detected dates
-    dateSelect.innerHTML = `<option value="">-- Pilih dari ${detectedDates.length} Jadwal MOD Terdeteksi --</option>` + availableShifts.map(s =>
+    dateSelect.innerHTML = `<option value="">-- Pilih jadwal MOD (${detectedDates.length} tanggal) --</option>` + availableShifts.map(s =>
       `<option value="${s.dateStr}" data-shift="${s.shift}">${this.escapeHtml(s.label)}</option>`
     ).join('');
     dateSelect.disabled = false;
     dateSelect.classList.remove('cs-select-auto-locked');
     if (shiftEl) shiftEl.value = '';
     if (hintEl) {
-      hintEl.innerText = `📅 Menampilkan ${detectedDates.length} tanggal MOD resmi milik ${officerName}.`;
+      hintEl.innerText = `📅 Tersedia ${detectedDates.length} jadwal MOD milik ${officerName}`;
       hintEl.classList.remove('hidden', 'hint-warn');
     }
   },
@@ -1265,6 +1239,12 @@ const jadwalApp = {
     if (detected.length === 0) return results;
 
     const period = this.getActiveSchedulePeriod();
+    const niceShift = (s) => {
+      if (s === 'MOD1') return 'MOD 1 (Pagi)';
+      if (s === 'MOD2') return 'MOD 2 (Sore)';
+      if (s === 'MOD') return 'MOD (Sore)';
+      return s;
+    };
 
     detected.forEach(item => {
       if (item.isFullDouble) {
@@ -1272,26 +1252,26 @@ const jadwalApp = {
           day: item.day,
           dateStr: item.dateStr,
           shift: 'MOD 1 & 2',
-          label: `Tgl ${item.day} ${period.monthId} (${item.dayStr}) - MOD 1 & 2 (Full Day / 2 Shift)`
+          label: `${item.day} ${period.monthShortId} (${item.dayStr}) — MOD 1 & 2 (Full Day)`
         });
         results.push({
           day: item.day,
           dateStr: item.dateStr,
           shift: 'MOD1',
-          label: `Tgl ${item.day} ${period.monthId} (${item.dayStr}) - Hanya MOD 1 Pagi [dari MOD 1&2]`
+          label: `${item.day} ${period.monthShortId} (${item.dayStr}) — Hanya MOD 1 (Pagi)`
         });
         results.push({
           day: item.day,
           dateStr: item.dateStr,
           shift: 'MOD2',
-          label: `Tgl ${item.day} ${period.monthId} (${item.dayStr}) - Hanya MOD 2 Sore [dari MOD 1&2]`
+          label: `${item.day} ${period.monthShortId} (${item.dayStr}) — Hanya MOD 2 (Sore)`
         });
       } else {
         results.push({
           day: item.day,
           dateStr: item.dateStr,
           shift: item.shift,
-          label: `Tgl ${item.day} ${period.monthId} (${item.dayStr}) - Shift ${item.shift}`
+          label: `${item.day} ${period.monthShortId} (${item.dayStr}) — ${niceShift(item.shift)}`
         });
       }
     });
