@@ -16,6 +16,8 @@ data/.session_secret
 data/logs.json
 data/dispatch_history.json
 data/locks/
+data/schedule_cache.json
+data/schedules/*.json
 *.sqlite-journal
 *.sqlite-shm
 *.sqlite-wal
