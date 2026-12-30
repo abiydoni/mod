@@ -205,13 +205,23 @@ const jadwalApp = {
         if (d <= daysInMonth) {
           const s = o.shifts ? o.shifts[d] : null;
           if (s) {
-            totalCount++;
-            dailyCounts[d]++;
-            grandTotal++;
+            const normS = String(s).replace(/\s+/g, ' ').trim().toUpperCase();
+            const isDouble = /^MOD\s*1\s*[&\/+]\s*2$/.test(normS);
+            const weight = isDouble ? 2 : 1;
+            totalCount += weight;
+            dailyCounts[d] += weight;
+            grandTotal += weight;
             let badgeClass = 'matrix-badge-mod';
-            if (s === 'MOD1') badgeClass = 'matrix-badge-mod1';
-            if (s === 'MOD2') badgeClass = 'matrix-badge-mod2';
-            shiftCells += `<td><span class="${badgeClass}">${s}</span></td>`;
+            let displayLabel = normS;
+            if (isDouble) {
+              badgeClass = 'matrix-badge-mod12';
+              displayLabel = 'MOD 1&2';
+            } else if (normS === 'MOD1') {
+              badgeClass = 'matrix-badge-mod1';
+            } else if (normS === 'MOD2') {
+              badgeClass = 'matrix-badge-mod2';
+            }
+            shiftCells += `<td><span class="${badgeClass}" title="${isDouble ? 'MOD 1 & 2 (Full Day 09:00 - 23:00 WIB)' : displayLabel}">${displayLabel}</span></td>`;
           } else {
             shiftCells += `<td></td>`;
           }
@@ -609,7 +619,7 @@ const jadwalApp = {
     if (!card) return;
 
     if (appName && targetName && dateFrom && dateTo) {
-      const shiftLabels = { 'MOD1': 'MOD 1 (09:00 - 17:00)', 'MOD2': 'MOD 2 (16:00 - 23:00)', 'MOD': 'MOD (18:00 - 23:00)' };
+      const shiftLabels = { 'MOD1': 'MOD 1 (09:00 - 17:00)', 'MOD2': 'MOD 2 (16:00 - 23:00)', 'MOD 1 & 2': 'MOD 1 & 2 (09:00 - 23:00)', 'MOD 1&2': 'MOD 1 & 2 (09:00 - 23:00)', 'MOD1&2': 'MOD 1 & 2 (09:00 - 23:00)', 'MOD': 'MOD (18:00 - 23:00)' };
       
       const p1NameEl = document.getElementById('prev-p1-name');
       const p1ShiftEl = document.getElementById('prev-p1-shift');
@@ -910,6 +920,9 @@ const jadwalApp = {
     const shiftLabels = {
       'MOD1': 'MOD 1 (Pagi 09:00 - 17:00 WIB)',
       'MOD2': 'MOD 2 (Sore 16:00 - 23:00 WIB)',
+      'MOD 1 & 2': 'MOD 1 & 2 (Full Day 09:00 - 23:00 WIB)',
+      'MOD 1&2': 'MOD 1 & 2 (Full Day 09:00 - 23:00 WIB)',
+      'MOD1&2': 'MOD 1 & 2 (Full Day 09:00 - 23:00 WIB)',
       'MOD': 'MOD (Sore 18:00 - 23:00 WIB)'
     };
 

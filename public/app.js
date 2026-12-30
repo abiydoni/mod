@@ -719,15 +719,19 @@ const app = {
         container.innerHTML = `<div class="no-officer">${emptyText}</div>`;
         return;
       }
-      container.innerHTML = officers.map(o => `
+      container.innerHTML = officers.map(o => {
+        const isDouble = /^MOD\s*1\s*[&\/+]\s*2$/i.test(String(o.shift || '').trim());
+        const doubleTag = isDouble ? ' <span class="matrix-badge-mod12" title="Full Day 09:00 - 23:00 WIB">MOD 1&amp;2</span>' : '';
+        return `
         <div class="officer-item">
           <div class="officer-avatar">${(o.name || 'P').charAt(0).toUpperCase()}</div>
           <div class="officer-details">
-            <h4>${o.name}</h4>
+            <h4>${o.name}${doubleTag}</h4>
             <p>${o.role}</p>
           </div>
         </div>
-      `).join('');
+      `;
+      }).join('');
     };
 
     renderList('list-mod1', duty?.MOD1, 'Tidak ada petugas MOD 1 pada tanggal ini');
@@ -929,13 +933,23 @@ const app = {
         if (d <= daysInMonth) {
           const s = o.shifts ? o.shifts[d] : null;
           if (s) {
-            totalCount++;
-            dailyCounts[d]++;
-            grandTotal++;
+            const normS = String(s).replace(/\s+/g, ' ').trim().toUpperCase();
+            const isDouble = /^MOD\s*1\s*[&\/+]\s*2$/.test(normS);
+            const weight = isDouble ? 2 : 1;
+            totalCount += weight;
+            dailyCounts[d] += weight;
+            grandTotal += weight;
             let badgeClass = 'matrix-badge-mod';
-            if (s === 'MOD1') badgeClass = 'matrix-badge-mod1';
-            if (s === 'MOD2') badgeClass = 'matrix-badge-mod2';
-            shiftCells += `<td><span class="${badgeClass}">${s}</span></td>`;
+            let displayLabel = normS;
+            if (isDouble) {
+              badgeClass = 'matrix-badge-mod12';
+              displayLabel = 'MOD 1&2';
+            } else if (normS === 'MOD1') {
+              badgeClass = 'matrix-badge-mod1';
+            } else if (normS === 'MOD2') {
+              badgeClass = 'matrix-badge-mod2';
+            }
+            shiftCells += `<td><span class="${badgeClass}" title="${isDouble ? 'MOD 1 & 2 (Full Day 09:00 - 23:00 WIB)' : displayLabel}">${displayLabel}</span></td>`;
           } else {
             shiftCells += `<td></td>`;
           }
@@ -1436,6 +1450,9 @@ const app = {
     const shiftLabels = {
       'MOD1': 'MOD 1 (Pagi 09:00 - 17:00 WIB)',
       'MOD2': 'MOD 2 (Sore 16:00 - 23:00 WIB)',
+      'MOD 1 & 2': 'MOD 1 & 2 (Full Day 09:00 - 23:00 WIB)',
+      'MOD 1&2': 'MOD 1 & 2 (Full Day 09:00 - 23:00 WIB)',
+      'MOD1&2': 'MOD 1 & 2 (Full Day 09:00 - 23:00 WIB)',
       'MOD': 'MOD (Sore 18:00 - 23:00 WIB)'
     };
 
@@ -1744,7 +1761,7 @@ const app = {
       return;
     }
 
-    const shiftLabels = { 'MOD1': 'MOD 1', 'MOD2': 'MOD 2', 'MOD': 'MOD' };
+    const shiftLabels = { 'MOD1': 'MOD 1', 'MOD2': 'MOD 2', 'MOD 1 & 2': 'MOD 1&2', 'MOD 1&2': 'MOD 1&2', 'MOD1&2': 'MOD 1&2', 'MOD': 'MOD' };
     const officers = this.masterOfficers || [];
 
     tbody.innerHTML = swaps.map((s, idx) => {
@@ -1877,6 +1894,9 @@ const app = {
     const shiftLabels = {
       'MOD1': 'MOD 1 (Pagi 09:00 - 17:00 WIB)',
       'MOD2': 'MOD 2 (Sore 16:00 - 23:00 WIB)',
+      'MOD 1 & 2': 'MOD 1 & 2 (Full Day 09:00 - 23:00 WIB)',
+      'MOD 1&2': 'MOD 1 & 2 (Full Day 09:00 - 23:00 WIB)',
+      'MOD1&2': 'MOD 1 & 2 (Full Day 09:00 - 23:00 WIB)',
       'MOD': 'MOD (Sore 18:00 - 23:00 WIB)'
     };
 
@@ -2784,9 +2804,16 @@ const app = {
 
       for (let d = 1; d <= 31; d++) {
         if (d <= daysInMonth) {
-          const s = (o.shifts && o.shifts[d]) || '';
+          const rawS = (o.shifts && o.shifts[d]) || '';
+          const s = String(rawS).replace(/\s+/g, ' ').trim().toUpperCase();
+          const isDouble = /^MOD\s*1\s*[&\/+]\s*2$/.test(s);
           let badge = '';
-          if (s === 'MOD1') {
+          if (isDouble) {
+            totalCount += 2;
+            dailyCounts[d] += 2;
+            grandTotal += 2;
+            badge = '<span class="matrix-badge-mod12" title="MOD 1 & 2 (Full Day 09:00 - 23:00 WIB)">MOD 1&amp;2</span>';
+          } else if (s === 'MOD1') {
             totalCount++;
             dailyCounts[d]++;
             grandTotal++;
@@ -2856,12 +2883,15 @@ const app = {
       this.editorOfficers[officerIdx].shifts = {};
     }
 
-    const current = this.editorOfficers[officerIdx].shifts[day] || '';
+    const rawCur = this.editorOfficers[officerIdx].shifts[day] || '';
+    const current = String(rawCur).replace(/\s+/g, ' ').trim().toUpperCase();
+    const isDouble = /^MOD\s*1\s*[&\/+]\s*2$/.test(current);
     let next = '';
     if (current === '') next = 'MOD1';
     else if (current === 'MOD1') next = 'MOD2';
-    else if (current === 'MOD2') next = 'MOD';
-    else if (current === 'MOD') next = '';
+    else if (current === 'MOD2') next = 'MOD 1 & 2';
+    else if (isDouble) next = 'MOD';
+    else next = '';
 
     if (next) {
       this.editorOfficers[officerIdx].shifts[day] = next;

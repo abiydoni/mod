@@ -27,7 +27,7 @@
  * =========================================================================
  */
 
-var SCRIPT_VERSION = '2.2-safe-surgical';
+var SCRIPT_VERSION = '2.3-safe-surgical';
 var SWAP_LOG_SHEET_NAME = 'Riwayat Tukar Jadwal';
 
 function normalizeName(str) {
@@ -35,9 +35,11 @@ function normalizeName(str) {
 }
 
 function getShiftBgColor(shift) {
-  if (shift === 'MOD1') return '#e0e7ff'; // Soft Indigo
-  if (shift === 'MOD2') return '#fef3c7'; // Soft Amber
-  if (shift === 'MOD') return '#d1fae5';  // Soft Emerald
+  var norm = String(shift || '').replace(/\s+/g, ' ').trim().toUpperCase();
+  if (norm === 'MOD1' || norm === 'MOD 1') return '#e0e7ff'; // Soft Indigo
+  if (norm === 'MOD2' || norm === 'MOD 2') return '#fef3c7'; // Soft Amber
+  if (/^MOD\s*1\s*&\s*2$/.test(norm) || /^MOD\s*1\s*\/\s*2$/.test(norm)) return '#f3e8ff'; // Soft Purple (MOD 1 & 2)
+  if (norm === 'MOD') return '#d1fae5';  // Soft Emerald
   return '#ffffff';
 }
 

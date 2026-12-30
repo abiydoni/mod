@@ -314,6 +314,7 @@ body.public-jadwal-body {
 /* Shift Badges (Micro-Compact & Crisp) */
 .public-jadwal-body .matrix-badge-mod1,
 .public-jadwal-body .matrix-badge-mod2,
+.public-jadwal-body .matrix-badge-mod12,
 .public-jadwal-body .matrix-badge-mod {
   display: inline-block;
   padding: 1px 3px;
@@ -322,6 +323,7 @@ body.public-jadwal-body {
   font-size: 0.54rem;
   letter-spacing: 0;
   line-height: 1;
+  white-space: nowrap;
 }
 
 .public-jadwal-body .matrix-badge-mod1 {
@@ -334,6 +336,12 @@ body.public-jadwal-body {
   background: rgba(245, 158, 11, 0.25);
   color: #fbbf24;
   border: 1px solid rgba(245, 158, 11, 0.45);
+}
+
+.public-jadwal-body .matrix-badge-mod12 {
+  background: rgba(168, 85, 247, 0.28);
+  color: #e9d5ff;
+  border: 1px solid rgba(192, 132, 252, 0.55);
 }
 
 .public-jadwal-body .matrix-badge-mod {

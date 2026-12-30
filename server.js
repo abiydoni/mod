@@ -267,6 +267,9 @@ app.post('/api/schedule/change-request', swapLimiter, async (req, res) => {
       const shiftLabels = {
         'MOD1': 'MOD 1 (Pagi 09:00 - 17:00 WIB)',
         'MOD2': 'MOD 2 (Sore 16:00 - 23:00 WIB)',
+        'MOD 1 & 2': 'MOD 1 & 2 (Full Day 09:00 - 23:00 WIB)',
+        'MOD 1&2': 'MOD 1 & 2 (Full Day 09:00 - 23:00 WIB)',
+        'MOD1&2': 'MOD 1 & 2 (Full Day 09:00 - 23:00 WIB)',
         'MOD': 'MOD (Sore 18:00 - 23:00 WIB)'
       };
 

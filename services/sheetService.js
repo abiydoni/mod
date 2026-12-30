@@ -197,6 +197,33 @@ function enrichScheduleWithActiveMasters(scheduleData, existingSchedule = null) 
   return scheduleData;
 }
 
+function isMod1And2(shift) {
+  const norm = String(shift || '').replace(/\s+/g, ' ').trim().toUpperCase();
+  return /^MOD\s*1\s*[&\/+]\s*2$/.test(norm) || /^MOD\s*1\s+DAN\s+2$/.test(norm);
+}
+
+function normalizeShiftValue(rawVal) {
+  const norm = String(rawVal || '').replace(/\s+/g, ' ').trim().toUpperCase();
+  if (!norm) return '';
+  if (isMod1And2(norm)) return 'MOD 1 & 2';
+  if (norm === 'MOD1' || norm === 'MOD 1') return 'MOD1';
+  if (norm === 'MOD2' || norm === 'MOD 2') return 'MOD2';
+  if (norm === 'MOD') return 'MOD';
+  return '';
+}
+
+function isNonOfficerNoteRow(name, role) {
+  const n = String(name || '').trim().toLowerCase();
+  const r = String(role || '').trim();
+  if (!n) return true;
+  if (n.includes('total') || n.includes('count') || n.includes('jumlah')) return true;
+  if (/^(for\s+back\s+office|for\s+operational|mod\s+weekday|mod\s+weekend|outing|catatan|keterangan|note\b)/i.test(n)) {
+    return true;
+  }
+  if (r.length > 65) return true;
+  return false;
+}
+
 function parseSpreadsheetRows(rows, sheetName = null) {
   sheetName = sheetName || getCurrentCalendarSheetName();
   let dateRowIndex = -1;
@@ -206,20 +233,21 @@ function parseSpreadsheetRows(rows, sheetName = null) {
 
   for (let r = 0; r < Math.min(rows.length, 6); r++) {
     const row = rows[r];
+    if (!Array.isArray(row)) continue;
     let numMatches = 0;
-    row.forEach((cell, idx) => {
-      const trimmed = cell.replace(/^0+/, '');
+    row.forEach((cell) => {
+      const trimmed = String(cell ?? '').trim().replace(/^0+/, '');
       const num = parseInt(trimmed, 10);
-      if (!isNaN(num) && num >= 1 && num <= 31) {
+      if (!isNaN(num) && num >= 1 && num <= 31 && String(num) === trimmed) {
         numMatches++;
       }
     });
     if (numMatches >= 10) {
       dateRowIndex = r;
       row.forEach((cell, idx) => {
-        const trimmed = cell.replace(/^0+/, '');
+        const trimmed = String(cell ?? '').trim().replace(/^0+/, '');
         const num = parseInt(trimmed, 10);
-        if (!isNaN(num) && num >= 1 && num <= 31) {
+        if (!isNaN(num) && num >= 1 && num <= 31 && String(num) === trimmed) {
           dateCols[idx] = num;
         }
       });
@@ -228,32 +256,36 @@ function parseSpreadsheetRows(rows, sheetName = null) {
   }
 
   const officers = [];
+  const masterMap = {};
+  const allMasters = storage.getAllOfficers();
+  allMasters.forEach(m => {
+    masterMap[(m.name || '').toLowerCase().trim()] = m.level || 'Supervisor';
+  });
 
   if (dateRowIndex !== -1) {
     for (let r = dateRowIndex + 1; r < rows.length; r++) {
       const row = rows[r];
-      if (!row || row.length < 2) continue;
-      const name = (row[nameCol] || '').trim();
-      const role = (row[roleCol] || '').trim();
-      
-      if (!name || name.toLowerCase().includes('total') || name.toLowerCase().includes('count')) {
+      if (!Array.isArray(row) || row.length < 2) continue;
+      const name = String(row[nameCol] ?? '').trim();
+      const role = String(row[roleCol] ?? '').trim();
+
+      if (isNonOfficerNoteRow(name, role)) {
         continue;
       }
 
       const shifts = {};
       Object.keys(dateCols).forEach(colIdx => {
         const day = dateCols[colIdx];
-        const val = (row[colIdx] || '').trim().toUpperCase();
-        if (val && (val === 'MOD' || val === 'MOD1' || val === 'MOD2' || val.startsWith('MOD'))) {
-          shifts[day] = val;
+        const normalized = normalizeShiftValue(row[colIdx]);
+        if (normalized) {
+          shifts[day] = normalized;
         }
       });
 
-      const masterMap = {};
-      const allMasters = storage.getAllOfficers();
-      allMasters.forEach(m => {
-        masterMap[m.name.toLowerCase().trim()] = m.level || 'Supervisor';
-      });
+      const isKnownMaster = Object.prototype.hasOwnProperty.call(masterMap, name.toLowerCase());
+      if (Object.keys(shifts).length === 0 && !isKnownMaster) {
+        continue;
+      }
 
       officers.push({
         name,
@@ -721,6 +753,42 @@ async function fetchScheduleFromGoogle(sheetName = null, forceLive = false) {
     }
   }
 
+  // 2b. Fallback via Google Apps Script Webhook (get_schedule) — bypasses GViz mixed-type column drop & htmlview throttling
+  const scriptUrl = config.spreadsheet && config.spreadsheet.scriptWebhookUrl;
+  if (scriptUrl) {
+    try {
+      const candidateNames = getCandidateSheetNames(targetSheet);
+      for (const cName of candidateNames) {
+        const res = await sendHttpsPost(scriptUrl, { action: 'get_schedule', sheetName: cName });
+        const body = res && res.body;
+        if (body && typeof body === 'object' && body.status === 'success' && Array.isArray(body.data) && body.data.length > 3) {
+          const parsed = parseSpreadsheetRows(body.data, targetSheet);
+          if (parsed && parsed.officers && parsed.officers.length > 0 && countScheduleShifts(parsed) > 0) {
+            const incomingShiftCount = countScheduleShifts(parsed);
+            const existingShiftCount = existingLocal ? countScheduleShifts(existingLocal) : 0;
+            if (existingShiftCount >= 15 && incomingShiftCount < Math.max(5, Math.floor(existingShiftCount * 0.35))) {
+              return {
+                ...existingLocal,
+                sheetName: targetSheet,
+                syncWarning: `Perlindungan Anti-Hapus aktif: Google Sheet hanya terbaca ${incomingShiftCount} shift (lokal memiliki ${existingShiftCount} shift).`
+              };
+            }
+            const lastSwapMs = existingLocal && existingLocal.lastSwapAt ? Date.parse(existingLocal.lastSwapAt) : 0;
+            if (lastSwapMs && (Date.now() - lastSwapMs) < 180000) {
+              return { ...existingLocal, sheetName: targetSheet };
+            }
+            parsed.source = 'live_google_sheet';
+            const enriched = enrichScheduleWithActiveMasters(parsed, existingLocal);
+            saveLocalMonthSchedule(targetSheet, enriched);
+            return enriched;
+          }
+        }
+      }
+    } catch (webhookErr) {
+      errorMsg = errorMsg || webhookErr.message;
+    }
+  }
+
   // 3. Fallback: if Google Sheet fetch was not successful, use existing local or initialize
   if (existingLocal) {
     existingLocal.syncWarning = errorMsg ? `Google Sheet belum dapat dijangkau (${errorMsg}). Menggunakan data lokal.` : null;
@@ -994,6 +1062,7 @@ function getDutyForDate(scheduleData, targetDate = new Date()) {
     tahun: year,
     MOD1: [],
     MOD2: [],
+    MOD12: [],
     MOD: [],
     all: []
   };
@@ -1001,7 +1070,8 @@ function getDutyForDate(scheduleData, targetDate = new Date()) {
   const officers = (scheduleData && scheduleData.officers) || [];
 
   officers.forEach(officer => {
-    const shift = officer.shifts ? officer.shifts[day] : null;
+    const rawShift = officer.shifts ? officer.shifts[day] : null;
+    const shift = normalizeShiftValue(rawShift) || (rawShift ? String(rawShift).trim().toUpperCase() : '');
     if (shift && officer.name && officer.name.trim() !== '') {
       const officerInfo = {
         name: officer.name.trim(),
@@ -1009,7 +1079,11 @@ function getDutyForDate(scheduleData, targetDate = new Date()) {
         shift
       };
 
-      if (shift === 'MOD1') {
+      if (isMod1And2(shift)) {
+        duty.MOD1.push(officerInfo);
+        duty.MOD2.push(officerInfo);
+        duty.MOD12.push(officerInfo);
+      } else if (shift === 'MOD1') {
         duty.MOD1.push(officerInfo);
       } else if (shift === 'MOD2') {
         duty.MOD2.push(officerInfo);
@@ -1389,6 +1463,8 @@ module.exports = {
   getNextCalendarSheetName,
   getSheetNameForDate,
   countScheduleShifts,
+  isMod1And2,
+  normalizeShiftValue,
   MONTH_NAMES,
   HARI_INDONESIA,
   BULAN_INDONESIA,
