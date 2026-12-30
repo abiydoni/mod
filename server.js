@@ -670,8 +670,12 @@ app.delete('/api/users/:id', authService.requireAdmin, (req, res) => {
   }
 });
 
-// Catch-all for SPA UI
+// Catch-all for SPA UI (protected)
 app.get('*', (req, res) => {
+  if (!req.user) {
+    return res.redirect('/login');
+  }
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
