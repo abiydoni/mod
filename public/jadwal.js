@@ -542,6 +542,14 @@ const jadwalApp = {
     const b2 = document.getElementById('cs-p2-badge');
     if (dateFromEl) dateFromEl.innerHTML = '<option value="">-- Pilih Nama Petugas Dahulu --</option>';
     if (dateToEl) dateToEl.innerHTML = '<option value="">-- Pilih Nama Pengganti Dahulu --</option>';
+    const df2Wrap = document.getElementById('cs-date-from-2-wrap');
+    const dt2Wrap = document.getElementById('cs-date-to-2-wrap');
+    const df2 = document.getElementById('cs-date-from-2');
+    const dt2 = document.getElementById('cs-date-to-2');
+    if (df2Wrap) df2Wrap.classList.add('hidden');
+    if (dt2Wrap) dt2Wrap.classList.add('hidden');
+    if (df2) df2.innerHTML = '<option value="">-- Opsional: Pilih Tanggal ke-2 --</option>';
+    if (dt2) dt2.innerHTML = '<option value="">-- Opsional: Pilih Tanggal ke-2 --</option>';
     if (reasonEl) reasonEl.value = '';
     if (previewCard) previewCard.classList.add('hidden');
     if (b1) { b1.innerHTML = ''; b1.classList.add('hidden'); }
@@ -602,6 +610,96 @@ const jadwalApp = {
     }
   },
 
+  isFullDoubleShift(s) {
+    return /^MOD\s*1\s*[&\/+]\s*2$/i.test(String(s || '').replace(/\s+/g, ' ').trim());
+  },
+
+  syncSecondDateSelectors() {
+    const appName = document.getElementById('cs-applicant')?.value.trim();
+    const targetName = document.getElementById('cs-target')?.value.trim();
+
+    const dfEl = document.getElementById('cs-date-from');
+    const dfOpt = dfEl ? dfEl.options[dfEl.selectedIndex] : null;
+    const dateFrom = dfEl?.value || '';
+    const shiftFrom = dfOpt?.getAttribute('data-shift') || '';
+
+    const dtEl = document.getElementById('cs-date-to');
+    const dtOpt = dtEl ? dtEl.options[dtEl.selectedIndex] : null;
+    const dateTo = dtEl?.value || '';
+    const shiftTo = dtOpt?.getAttribute('data-shift') || '';
+
+    const p1IsFull = Boolean(dateFrom) && this.isFullDoubleShift(shiftFrom);
+    const p2IsFull = Boolean(dateTo) && this.isFullDoubleShift(shiftTo);
+
+    // Show P2 second-date selector when P1 chose full MOD 1 & 2 and P2 chose a single shift
+    const dt2Wrap = document.getElementById('cs-date-to-2-wrap');
+    const dt2El = document.getElementById('cs-date-to-2');
+    if (dt2Wrap && dt2El) {
+      if (p1IsFull && dateTo && !p2IsFull && targetName) {
+        const prevVal = dt2El.value;
+        const allP2 = this.getUpcomingShiftsForOfficer(targetName).filter(s => s.dateStr !== dateTo && !this.isFullDoubleShift(s.shift));
+        if (allP2.length > 0) {
+          dt2El.innerHTML = '<option value="">-- Opsional: Pilih Tanggal ke-2 (Pengimbang) --</option>' + allP2.map(s =>
+            `<option value="${s.dateStr}" data-shift="${s.shift}">${s.label}</option>`
+          ).join('');
+          if (prevVal && allP2.some(s => s.dateStr === prevVal)) {
+            dt2El.value = prevVal;
+          }
+          dt2Wrap.classList.remove('hidden');
+        } else {
+          dt2El.innerHTML = '<option value="">-- Tidak ada tanggal lain --</option>';
+          dt2Wrap.classList.add('hidden');
+        }
+      } else {
+        dt2El.value = '';
+        dt2Wrap.classList.add('hidden');
+      }
+    }
+
+    // Show P1 second-date selector when P2 chose full MOD 1 & 2 and P1 chose a single shift
+    const df2Wrap = document.getElementById('cs-date-from-2-wrap');
+    const df2El = document.getElementById('cs-date-from-2');
+    if (df2Wrap && df2El) {
+      if (p2IsFull && dateFrom && !p1IsFull && appName) {
+        const prevVal = df2El.value;
+        const allP1 = this.getUpcomingShiftsForOfficer(appName).filter(s => s.dateStr !== dateFrom && !this.isFullDoubleShift(s.shift));
+        if (allP1.length > 0) {
+          df2El.innerHTML = '<option value="">-- Opsional: Pilih Tanggal ke-2 (Pengimbang) --</option>' + allP1.map(s =>
+            `<option value="${s.dateStr}" data-shift="${s.shift}">${s.label}</option>`
+          ).join('');
+          if (prevVal && allP1.some(s => s.dateStr === prevVal)) {
+            df2El.value = prevVal;
+          }
+          df2Wrap.classList.remove('hidden');
+        } else {
+          df2El.innerHTML = '<option value="">-- Tidak ada tanggal lain --</option>';
+          df2Wrap.classList.add('hidden');
+        }
+      } else {
+        df2El.value = '';
+        df2Wrap.classList.add('hidden');
+      }
+    }
+  },
+
+  onDateFrom2Change() {
+    const el = document.getElementById('cs-date-from-2');
+    const opt = el ? el.options[el.selectedIndex] : null;
+    const shiftEl = document.getElementById('cs-shift-from-2');
+    if (shiftEl) shiftEl.value = opt?.getAttribute('data-shift') || '';
+    this.updateSwapPreview();
+    this.updateValidationState();
+  },
+
+  onDateTo2Change() {
+    const el = document.getElementById('cs-date-to-2');
+    const opt = el ? el.options[el.selectedIndex] : null;
+    const shiftEl = document.getElementById('cs-shift-to-2');
+    if (shiftEl) shiftEl.value = opt?.getAttribute('data-shift') || '';
+    this.updateSwapPreview();
+    this.updateValidationState();
+  },
+
   updateSwapPreview() {
     const appName = document.getElementById('cs-applicant')?.value.trim();
     const dateFromEl = document.getElementById('cs-date-from');
@@ -609,11 +707,21 @@ const jadwalApp = {
     const dateFrom = dateFromEl?.value;
     const shiftFrom = dateFromOpt?.getAttribute('data-shift') || document.getElementById('cs-shift-from')?.value || 'MOD';
 
+    const dateFrom2El = document.getElementById('cs-date-from-2');
+    const dateFrom2Opt = dateFrom2El ? dateFrom2El.options[dateFrom2El.selectedIndex] : null;
+    const dateFrom2 = dateFrom2El?.value || '';
+    const shiftFrom2 = dateFrom2Opt?.getAttribute('data-shift') || '';
+
     const targetName = document.getElementById('cs-target')?.value.trim();
     const dateToEl = document.getElementById('cs-date-to');
     const dateToOpt = dateToEl ? dateToEl.options[dateToEl.selectedIndex] : null;
     const dateTo = dateToEl?.value;
     const shiftTo = dateToOpt?.getAttribute('data-shift') || document.getElementById('cs-shift-to')?.value || 'MOD';
+
+    const dateTo2El = document.getElementById('cs-date-to-2');
+    const dateTo2Opt = dateTo2El ? dateTo2El.options[dateTo2El.selectedIndex] : null;
+    const dateTo2 = dateTo2El?.value || '';
+    const shiftTo2 = dateTo2Opt?.getAttribute('data-shift') || '';
 
     const card = document.getElementById('cs-swap-preview-card');
     if (!card) return;
@@ -625,15 +733,50 @@ const jadwalApp = {
       const p1ShiftEl = document.getElementById('prev-p1-shift');
       const p1DateEl = document.getElementById('prev-p1-date');
       if (p1NameEl) p1NameEl.innerText = appName;
-      if (p1ShiftEl) p1ShiftEl.innerText = shiftLabels[shiftFrom] || `Shift ${shiftFrom}`;
-      if (p1DateEl) p1DateEl.innerText = this.formatIndonesianDateStr(dateFrom);
+      if (p1ShiftEl) {
+        p1ShiftEl.innerText = dateFrom2
+          ? `${shiftLabels[shiftFrom] || shiftFrom} + ${shiftLabels[shiftFrom2] || shiftFrom2}`
+          : (shiftLabels[shiftFrom] || `Shift ${shiftFrom}`);
+      }
+      if (p1DateEl) {
+        p1DateEl.innerText = dateFrom2
+          ? `${this.formatIndonesianDateStr(dateFrom)} & ${this.formatIndonesianDateStr(dateFrom2)}`
+          : this.formatIndonesianDateStr(dateFrom);
+      }
 
       const p2NameEl = document.getElementById('prev-p2-name');
       const p2ShiftEl = document.getElementById('prev-p2-shift');
       const p2DateEl = document.getElementById('prev-p2-date');
       if (p2NameEl) p2NameEl.innerText = targetName;
-      if (p2ShiftEl) p2ShiftEl.innerText = shiftLabels[shiftTo] || `Shift ${shiftTo}`;
-      if (p2DateEl) p2DateEl.innerText = this.formatIndonesianDateStr(dateTo);
+      if (p2ShiftEl) {
+        p2ShiftEl.innerText = dateTo2
+          ? `${shiftLabels[shiftTo] || shiftTo} + ${shiftLabels[shiftTo2] || shiftTo2}`
+          : (shiftLabels[shiftTo] || `Shift ${shiftTo}`);
+      }
+      if (p2DateEl) {
+        p2DateEl.innerText = dateTo2
+          ? `${this.formatIndonesianDateStr(dateTo)} & ${this.formatIndonesianDateStr(dateTo2)}`
+          : this.formatIndonesianDateStr(dateTo);
+      }
+
+      const balEl = document.getElementById('cs-swap-balance-note');
+      if (balEl) {
+        const w1 = (this.isFullDoubleShift(shiftFrom) ? 2 : 1) + (dateFrom2 ? 1 : 0);
+        const w2 = (this.isFullDoubleShift(shiftTo) ? 2 : 1) + (dateTo2 ? 1 : 0);
+        if (w1 === w2 && w1 === 2) {
+          balEl.style.background = 'rgba(16, 185, 129, 0.16)';
+          balEl.style.color = '#34d399';
+          balEl.innerText = '✅ Bobot Seimbang: 2 Shift ⇄ 2 Shift';
+          balEl.classList.remove('hidden');
+        } else if (w1 !== w2) {
+          balEl.style.background = 'rgba(245, 158, 11, 0.16)';
+          balEl.style.color = '#fbbf24';
+          balEl.innerText = `ℹ️ Bobot ${w1} Shift ⇄ ${w2} Shift (pilih Tanggal ke-2 atau opsi "Hanya MOD 1 / MOD 2" agar seimbang)`;
+          balEl.classList.remove('hidden');
+        } else {
+          balEl.classList.add('hidden');
+        }
+      }
 
       card.classList.remove('hidden');
     } else {
@@ -777,6 +920,7 @@ const jadwalApp = {
     const shiftKey = selectedOpt?.getAttribute('data-shift') || 'MOD';
     const shiftSelect = document.getElementById('cs-shift-from');
     if (shiftSelect && shiftKey) shiftSelect.value = shiftKey;
+    this.syncSecondDateSelectors();
     this.updateSwapPreview();
     this.updateValidationState();
   },
@@ -817,6 +961,7 @@ const jadwalApp = {
     const shiftKey = selectedOpt?.getAttribute('data-shift') || 'MOD';
     const shiftSelect = document.getElementById('cs-shift-to');
     if (shiftSelect && shiftKey) shiftSelect.value = shiftKey;
+    this.syncSecondDateSelectors();
     this.updateSwapPreview();
     this.updateValidationState();
   },
@@ -861,12 +1006,33 @@ const jadwalApp = {
         const dObj = new Date(targetYear, mIdx, d);
         const dayStr = dayNames[dObj.getDay()];
         const dateStr = `${targetYear}-${String(mIdx + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-        results.push({
-          day: d,
-          dateStr,
-          shift,
-          label: `Tanggal ${d} ${monthNamesId[mIdx]} (${dayStr}) - Shift ${shift}`
-        });
+        if (this.isFullDoubleShift(shift)) {
+          results.push({
+            day: d,
+            dateStr,
+            shift: 'MOD 1 & 2',
+            label: `Tgl ${d} ${monthNamesId[mIdx]} (${dayStr}) - MOD 1 & 2 (Full Day / 2 Shift)`
+          });
+          results.push({
+            day: d,
+            dateStr,
+            shift: 'MOD1',
+            label: `Tgl ${d} ${monthNamesId[mIdx]} (${dayStr}) - Hanya MOD 1 Pagi [dari MOD 1&2]`
+          });
+          results.push({
+            day: d,
+            dateStr,
+            shift: 'MOD2',
+            label: `Tgl ${d} ${monthNamesId[mIdx]} (${dayStr}) - Hanya MOD 2 Sore [dari MOD 1&2]`
+          });
+        } else {
+          results.push({
+            day: d,
+            dateStr,
+            shift,
+            label: `Tanggal ${d} ${monthNamesId[mIdx]} (${dayStr}) - Shift ${shift}`
+          });
+        }
       }
     }
     return results;
@@ -928,16 +1094,36 @@ const jadwalApp = {
 
     const portalUrl = 'https://mod.appsbee.my.id/jadwal';
 
+    const dateFrom2El = document.getElementById('cs-date-from-2');
+    const dateFrom2Opt = dateFrom2El ? dateFrom2El.options[dateFrom2El.selectedIndex] : null;
+    const dateFrom2 = dateFrom2El?.value || '';
+    const shiftFrom2 = dateFrom2Opt?.getAttribute('data-shift') || '';
+
+    const dateTo2El = document.getElementById('cs-date-to-2');
+    const dateTo2Opt = dateTo2El ? dateTo2El.options[dateTo2El.selectedIndex] : null;
+    const dateTo2 = dateTo2El?.value || '';
+    const shiftTo2 = dateTo2Opt?.getAttribute('data-shift') || '';
+
     let msg = `🏨 *FORM PERUBAHAN JADWAL MOD (CHANGE SCHEDULE)*\n`;
     msg += `━━━━━━━━━━━━━━━━━━━━━━━━━━\n`;
     msg += `📌 *DETAIL PERUBAHAN JADWAL:*\n`;
     msg += `👤 *1. Petugas Pemohon:* ${applicant}\n`;
-    msg += `📅 *Jadwal Asal:* ${this.formatIndonesianDateStr(dateFrom)}\n`;
-    msg += `⏰ *Shift Asal:* ${shiftLabels[shiftFrom] || shiftFrom}\n\n`;
+    if (dateFrom2) {
+      msg += `📅 *Jadwal Asal 1:* ${this.formatIndonesianDateStr(dateFrom)} — ${shiftLabels[shiftFrom] || shiftFrom}\n`;
+      msg += `📅 *Jadwal Asal 2:* ${this.formatIndonesianDateStr(dateFrom2)} — ${shiftLabels[shiftFrom2] || shiftFrom2}\n\n`;
+    } else {
+      msg += `📅 *Jadwal Asal:* ${this.formatIndonesianDateStr(dateFrom)}\n`;
+      msg += `⏰ *Shift Asal:* ${shiftLabels[shiftFrom] || shiftFrom}\n\n`;
+    }
 
     msg += `🔄 *2. Petugas Pengganti:* ${target}\n`;
-    msg += `📅 *Jadwal Pengganti:* ${this.formatIndonesianDateStr(dateTo)}\n`;
-    msg += `⏰ *Shift Pengganti:* ${shiftLabels[shiftTo] || shiftTo}\n\n`;
+    if (dateTo2) {
+      msg += `📅 *Jadwal Pengganti 1:* ${this.formatIndonesianDateStr(dateTo)} — ${shiftLabels[shiftTo] || shiftTo}\n`;
+      msg += `📅 *Jadwal Pengganti 2:* ${this.formatIndonesianDateStr(dateTo2)} — ${shiftLabels[shiftTo2] || shiftTo2}\n\n`;
+    } else {
+      msg += `📅 *Jadwal Pengganti:* ${this.formatIndonesianDateStr(dateTo)}\n`;
+      msg += `⏰ *Shift Pengganti:* ${shiftLabels[shiftTo] || shiftTo}\n\n`;
+    }
 
     msg += `📝 *Alasan Perubahan:* ${reason}\n`;
     msg += `━━━━━━━━━━━━━━━━━━━━━━━━━━\n`;
@@ -1003,14 +1189,28 @@ const jadwalApp = {
       const activeSheetName = (this.cachedMatrix && this.cachedMatrix.sheetName)
         ? this.cachedMatrix.sheetName
         : `${this.matrixMonth} ${this.matrixYear}`;
+      const dateFrom2El = document.getElementById('cs-date-from-2');
+      const dateFrom2Opt = dateFrom2El ? dateFrom2El.options[dateFrom2El.selectedIndex] : null;
+      const dateFrom2 = dateFrom2El?.value || null;
+      const shiftFrom2 = dateFrom2 ? (dateFrom2Opt?.getAttribute('data-shift') || 'MOD') : null;
+
+      const dateTo2El = document.getElementById('cs-date-to-2');
+      const dateTo2Opt = dateTo2El ? dateTo2El.options[dateTo2El.selectedIndex] : null;
+      const dateTo2 = dateTo2El?.value || null;
+      const shiftTo2 = dateTo2 ? (dateTo2Opt?.getAttribute('data-shift') || 'MOD') : null;
+
       const payload = {
         sheetName: activeSheetName,
         applicant,
         applicantDate: dateFrom,
         applicantShift: shiftFrom,
+        applicantDate2: dateFrom2,
+        applicantShift2: shiftFrom2,
         target,
         targetDate: dateTo || dateFrom,
         targetShift: shiftTo,
+        targetDate2: dateTo2,
+        targetShift2: shiftTo2,
         reason,
         signatures,
         waMessage

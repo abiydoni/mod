@@ -1203,14 +1203,49 @@ async function applyScheduleChangeRequest(params) {
   }));
 }
 
+function toAtomicShifts(val) {
+  const norm = normalizeShiftValue(val);
+  if (!norm) return [];
+  if (isMod1And2(norm)) return ['MOD1', 'MOD2'];
+  return [norm];
+}
+
+function fromAtomicShifts(arr, officerName = '', day = '') {
+  if (!arr || arr.length === 0) return '';
+  if (arr.length === 1) return arr[0];
+  if (arr.length === 2) {
+    const has1 = arr.includes('MOD1');
+    const has2 = arr.includes('MOD2');
+    if (has1 && has2) return 'MOD 1 & 2';
+  }
+  throw new Error(`Bentrok jadwal pada ${officerName || 'petugas'} tanggal ${day}: tidak bisa menggabungkan shift (${arr.join(' + ')}).`);
+}
+
+function countAtomicScheduleShifts(schedule) {
+  if (!schedule || !Array.isArray(schedule.officers)) return 0;
+  let total = 0;
+  schedule.officers.forEach(o => {
+    if (o.shifts && typeof o.shifts === 'object') {
+      Object.values(o.shifts).forEach(v => {
+        total += toAtomicShifts(v).length;
+      });
+    }
+  });
+  return total;
+}
+
 async function applyScheduleChangeRequestLocked({
   sheetName = null,
   applicant,
   applicantDate,
   applicantShift = 'MOD',
+  applicantDate2 = null,
+  applicantShift2 = null,
   target,
   targetDate,
   targetShift = 'MOD',
+  targetDate2 = null,
+  targetShift2 = null,
   reason = 'Tukar jadwal MOD',
   signatures = {},
   submittedBy = 'Paperless Digital Approval'
@@ -1240,10 +1275,21 @@ async function applyScheduleChangeRequestLocked({
   };
 
   const dayFrom = parseDay(applicantDate);
-  const dayTo = parseDay(targetDate);
+  const dayFrom2 = applicantDate2 ? parseDay(applicantDate2) : 0;
+  const dayTo = parseDay(targetDate || applicantDate);
+  const dayTo2 = targetDate2 ? parseDay(targetDate2) : 0;
 
   if (!dayFrom || dayFrom < 1 || dayFrom > 31) {
     throw new Error('Tanggal shift asal tidak valid.');
+  }
+  if (!dayTo || dayTo < 1 || dayTo > 31) {
+    throw new Error('Tanggal shift pengganti tidak valid.');
+  }
+  if (dayFrom2 && (dayFrom2 < 1 || dayFrom2 > 31 || dayFrom2 === dayFrom)) {
+    throw new Error('Tanggal shift asal ke-2 tidak valid atau sama dengan tanggal pertama.');
+  }
+  if (dayTo2 && (dayTo2 < 1 || dayTo2 > 31 || dayTo2 === dayTo)) {
+    throw new Error('Tanggal shift pengganti ke-2 tidak valid atau sama dengan tanggal pertama.');
   }
 
   // Load freshest valid schedule (check local first, then live Google Sheet with anti-wipe guard)
@@ -1264,9 +1310,9 @@ async function applyScheduleChangeRequestLocked({
     schedule = localBefore;
   }
 
-  const shiftsBeforeSwap = countScheduleShifts(schedule);
-  if (!schedule || !Array.isArray(schedule.officers) || shiftsBeforeSwap < 2) {
-    throw new Error(`Data jadwal untuk "${sheetName}" belum tersedia atau kosong (${shiftsBeforeSwap} shift). Penukaran dibatalkan demi mencegah kerusakan data di Web & Google Sheet.`);
+  const atomicBeforeSwap = countAtomicScheduleShifts(schedule);
+  if (!schedule || !Array.isArray(schedule.officers) || atomicBeforeSwap < 2) {
+    throw new Error(`Data jadwal untuk "${sheetName}" belum tersedia atau kosong (${atomicBeforeSwap} shift). Penukaran dibatalkan demi mencegah kerusakan data di Web & Google Sheet.`);
   }
 
   // Deep clone officers so we don't mutate cached references until validated
@@ -1286,58 +1332,83 @@ async function applyScheduleChangeRequestLocked({
     throw new Error(`Petugas pengganti "${target}" tidak ditemukan dalam jadwal ${sheetName}.`);
   }
 
-  // Strict validation against ghost shifts & collision overwrites!
-  const actualApplicantShiftOnFrom = officerApplicant.shifts[dayFrom];
-  if (!actualApplicantShiftOnFrom) {
-    throw new Error(`Jadwal ${officerApplicant.name} pada tanggal ${dayFrom} tidak ditemukan atau sudah berubah. Silakan muat ulang (refresh) halaman jadwal terlebih dahulu.`);
+  // Resolve requested atomic shifts to move from each side (supports full MOD 1 & 2, split MOD1/MOD2, and 2-date swaps!)
+  const resolveSideItem = (officer, day, requestedShift, sideLabel) => {
+    const actualCell = officer.shifts[day];
+    const actualAtoms = toAtomicShifts(actualCell);
+    if (actualAtoms.length === 0) {
+      throw new Error(`Jadwal ${officer.name} (${sideLabel}) pada tanggal ${day} tidak ditemukan atau sudah berubah. Silakan muat ulang (refresh) halaman jadwal terlebih dahulu.`);
+    }
+    const reqNorm = normalizeShiftValue(requestedShift);
+    let moveAtoms = actualAtoms;
+    // Allow splitting MOD 1 & 2 if user specifically requested only MOD1 or only MOD2
+    if (actualAtoms.length === 2 && (reqNorm === 'MOD1' || reqNorm === 'MOD2') && actualAtoms.includes(reqNorm)) {
+      moveAtoms = [reqNorm];
+    }
+    return {
+      day,
+      moveAtoms,
+      resolvedShift: fromAtomicShifts(moveAtoms, officer.name, day)
+    };
+  };
+
+  const p1Items = [resolveSideItem(officerApplicant, dayFrom, applicantShift, 'Pemohon')];
+  if (dayFrom2) {
+    p1Items.push(resolveSideItem(officerApplicant, dayFrom2, applicantShift2, 'Pemohon ke-2'));
   }
 
-  const origApplicantShiftOnFrom = actualApplicantShiftOnFrom;
-  let origTargetShiftOnTo = null;
+  const p2Items = [resolveSideItem(officerTarget, dayTo, targetShift, 'Pengganti')];
+  if (dayTo2) {
+    p2Items.push(resolveSideItem(officerTarget, dayTo2, targetShift2, 'Pengganti ke-2'));
+  }
 
+  const touchedCells = new Map(); // key: "officerKey|day" -> { officer, day }
+  const markTouched = (officer, day) => {
+    touchedCells.set(`${normName(officer.name)}|${day}`, { officer, day });
+  };
+
+  // Phase 1: Remove moved atomic shifts from both sides first (so same-day swaps & cross-swaps never collide with themselves)
+  const removeAtoms = (officer, item) => {
+    const cur = [...toAtomicShifts(officer.shifts[item.day])];
+    for (const atom of item.moveAtoms) {
+      const idx = cur.indexOf(atom);
+      if (idx === -1) {
+        throw new Error(`Shift ${atom} milik ${officer.name} pada tanggal ${item.day} tidak ditemukan.`);
+      }
+      cur.splice(idx, 1);
+    }
+    const remaining = fromAtomicShifts(cur, officer.name, item.day);
+    if (remaining) {
+      officer.shifts[item.day] = remaining;
+    } else {
+      delete officer.shifts[item.day];
+    }
+    markTouched(officer, item.day);
+  };
+
+  p1Items.forEach(item => removeAtoms(officerApplicant, item));
+  p2Items.forEach(item => removeAtoms(officerTarget, item));
+
+  // Phase 2: Add incoming atomic shifts to the opposite side (auto-merges MOD1 + MOD2 -> MOD 1 & 2, blocks invalid collisions!)
+  const addAtoms = (officer, item) => {
+    const cur = [...toAtomicShifts(officer.shifts[item.day])];
+    const combined = cur.concat(item.moveAtoms);
+    const merged = fromAtomicShifts(combined, officer.name, item.day);
+    officer.shifts[item.day] = merged;
+    markTouched(officer, item.day);
+  };
+
+  p1Items.forEach(item => addAtoms(officerTarget, item));
+  p2Items.forEach(item => addAtoms(officerApplicant, item));
+
+  // Build exact minimal surgical cellUpdates (2 to 6 cells)
   const cellUpdates = [];
-
-  if (dayFrom === dayTo || !dayTo) {
-    const actualTargetShiftOnFrom = officerTarget.shifts[dayFrom];
-    if (!actualTargetShiftOnFrom) {
-      throw new Error(`Jadwal ${officerTarget.name} pada tanggal ${dayFrom} tidak ditemukan. Untuk tukar shift di tanggal yang sama, kedua petugas harus memiliki shift di tanggal tersebut.`);
-    }
-    origTargetShiftOnTo = actualTargetShiftOnFrom;
-    officerApplicant.shifts[dayFrom] = origTargetShiftOnTo;
-    officerTarget.shifts[dayFrom] = origApplicantShiftOnFrom;
-
-    cellUpdates.push(
-      { officerName: officerApplicant.name, day: dayFrom, shift: origTargetShiftOnTo },
-      { officerName: officerTarget.name, day: dayFrom, shift: origApplicantShiftOnFrom }
-    );
-  } else {
-    const actualTargetShiftOnTo = officerTarget.shifts[dayTo];
-    if (!actualTargetShiftOnTo) {
-      throw new Error(`Jadwal ${officerTarget.name} pada tanggal ${dayTo} tidak ditemukan atau sudah berubah. Silakan muat ulang (refresh) halaman jadwal terlebih dahulu.`);
-    }
-    if (officerTarget.shifts[dayFrom]) {
-      throw new Error(`Bentrok jadwal: ${officerTarget.name} sudah memiliki shift (${officerTarget.shifts[dayFrom]}) pada tanggal ${dayFrom}. Penukaran dibatalkan agar tidak menimpa jadwal yang ada.`);
-    }
-    if (officerApplicant.shifts[dayTo]) {
-      throw new Error(`Bentrok jadwal: ${officerApplicant.name} sudah memiliki shift (${officerApplicant.shifts[dayTo]}) pada tanggal ${dayTo}. Penukaran dibatalkan agar tidak menimpa jadwal yang ada.`);
-    }
-
-    origTargetShiftOnTo = actualTargetShiftOnTo;
-
-    // Move applicant's shift on dayFrom -> target
-    officerTarget.shifts[dayFrom] = origApplicantShiftOnFrom;
-    delete officerApplicant.shifts[dayFrom];
-
-    // Move target's shift on dayTo -> applicant
-    officerApplicant.shifts[dayTo] = origTargetShiftOnTo;
-    delete officerTarget.shifts[dayTo];
-
-    cellUpdates.push(
-      { officerName: officerApplicant.name, day: dayFrom, shift: '' },
-      { officerName: officerTarget.name, day: dayFrom, shift: origApplicantShiftOnFrom },
-      { officerName: officerApplicant.name, day: dayTo, shift: origTargetShiftOnTo },
-      { officerName: officerTarget.name, day: dayTo, shift: '' }
-    );
+  for (const { officer, day } of touchedCells.values()) {
+    cellUpdates.push({
+      officerName: officer.name,
+      day,
+      shift: officer.shifts[day] || ''
+    });
   }
 
   const updatedSchedule = {
@@ -1349,10 +1420,10 @@ async function applyScheduleChangeRequestLocked({
     source: 'app_database'
   };
 
-  // Sanity check: total shift count MUST remain identical after a valid swap!
-  const shiftsAfterSwap = countScheduleShifts(updatedSchedule);
-  if (shiftsAfterSwap !== shiftsBeforeSwap) {
-    throw new Error(`Validasi keamanan gagal: jumlah shift berubah (${shiftsBeforeSwap} -> ${shiftsAfterSwap}). Penukaran dibatalkan demi menjaga keutuhan jadwal.`);
+  // Sanity check: total atomic shift count across the entire month MUST remain 100% identical!
+  const atomicAfterSwap = countAtomicScheduleShifts(updatedSchedule);
+  if (atomicAfterSwap !== atomicBeforeSwap) {
+    throw new Error(`Validasi keamanan gagal: total bobot shift berubah (${atomicBeforeSwap} -> ${atomicAfterSwap}). Penukaran dibatalkan demi menjaga keutuhan jadwal.`);
   }
 
   const swapId = `CHG-${Date.now()}`;
@@ -1363,11 +1434,17 @@ async function applyScheduleChangeRequestLocked({
     applicant: officerApplicant.name,
     applicantDate,
     applicantDay: dayFrom,
-    applicantShift: origApplicantShiftOnFrom,
+    applicantShift: p1Items[0].resolvedShift,
+    applicantDate2: dayFrom2 ? applicantDate2 : null,
+    applicantDay2: dayFrom2 || null,
+    applicantShift2: p1Items[1] ? p1Items[1].resolvedShift : null,
     target: officerTarget.name,
-    targetDate,
-    targetDay: dayTo || dayFrom,
-    targetShift: origTargetShiftOnTo || targetShift,
+    targetDate: targetDate || applicantDate,
+    targetDay: dayTo,
+    targetShift: p2Items[0].resolvedShift,
+    targetDate2: dayTo2 ? targetDate2 : null,
+    targetDay2: dayTo2 || null,
+    targetShift2: p2Items[1] ? p2Items[1].resolvedShift : null,
     reason,
     signatures: {
       p1: signatures.p1,
@@ -1465,6 +1542,9 @@ module.exports = {
   countScheduleShifts,
   isMod1And2,
   normalizeShiftValue,
+  toAtomicShifts,
+  fromAtomicShifts,
+  countAtomicScheduleShifts,
   MONTH_NAMES,
   HARI_INDONESIA,
   BULAN_INDONESIA,

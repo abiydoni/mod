@@ -142,16 +142,29 @@ function appendSwapHistoryRow(ss, swapLog) {
 
   var sigs = swapLog.signatures || {};
   var isoTs = swapLog.timestamp || new Date().toISOString();
+  var appDatesJoined = swapLog.applicantDate2
+    ? (String(swapLog.applicantDate || '') + ' | ' + String(swapLog.applicantDate2))
+    : String(swapLog.applicantDate || '');
+  var appShiftsJoined = swapLog.applicantShift2
+    ? (String(swapLog.applicantShift || '') + ' | ' + String(swapLog.applicantShift2))
+    : String(swapLog.applicantShift || '');
+  var tgtDatesJoined = swapLog.targetDate2
+    ? (String(swapLog.targetDate || '') + ' | ' + String(swapLog.targetDate2))
+    : String(swapLog.targetDate || '');
+  var tgtShiftsJoined = swapLog.targetShift2
+    ? (String(swapLog.targetShift || '') + ' | ' + String(swapLog.targetShift2))
+    : String(swapLog.targetShift || '');
+
   var rowData = [
     String(swapLog.id || ''),
     formatWibTime(isoTs),
     String(swapLog.sheetName || ''),
     String(swapLog.applicant || ''),
-    String(swapLog.applicantDate || ''),
-    String(swapLog.applicantShift || ''),
+    appDatesJoined,
+    appShiftsJoined,
     String(swapLog.target || ''),
-    String(swapLog.targetDate || ''),
-    String(swapLog.targetShift || ''),
+    tgtDatesJoined,
+    tgtShiftsJoined,
     String(swapLog.reason || 'Tukar jadwal MOD'),
     String(swapLog.status || 'APPROVED_AND_SYNCED'),
     String(isoTs),
@@ -210,8 +223,22 @@ function readSwapHistoryRows(ss) {
     var id = String(r[0] || '').trim();
     if (!id) continue;
 
-    var appDate = formatDateCell(r[4]);
-    var tgtDate = formatDateCell(r[7]);
+    var splitPipe = function(raw) {
+      var str = String(raw || '');
+      if (str.indexOf('|') !== -1) {
+        return str.split('|').map(function(x) { return x.trim(); });
+      }
+      return [raw];
+    };
+    var appDateParts = splitPipe(r[4]);
+    var appShiftParts = splitPipe(r[5]);
+    var tgtDateParts = splitPipe(r[7]);
+    var tgtShiftParts = splitPipe(r[8]);
+
+    var appDate = formatDateCell(appDateParts[0]);
+    var appDate2 = appDateParts[1] ? formatDateCell(appDateParts[1]) : '';
+    var tgtDate = formatDateCell(tgtDateParts[0]);
+    var tgtDate2 = tgtDateParts[1] ? formatDateCell(tgtDateParts[1]) : '';
     var parseDayNum = function(ds) {
       if (!ds) return 0;
       var parts = ds.split('-');
@@ -224,11 +251,17 @@ function readSwapHistoryRows(ss) {
       applicant: String(r[3] || '').trim(),
       applicantDate: appDate,
       applicantDay: parseDayNum(appDate),
-      applicantShift: String(r[5] || '').trim(),
+      applicantShift: String(appShiftParts[0] || '').trim(),
+      applicantDate2: appDate2 || null,
+      applicantDay2: appDate2 ? parseDayNum(appDate2) : null,
+      applicantShift2: appShiftParts[1] ? String(appShiftParts[1]).trim() : null,
       target: String(r[6] || '').trim(),
       targetDate: tgtDate,
       targetDay: parseDayNum(tgtDate),
-      targetShift: String(r[8] || '').trim(),
+      targetShift: String(tgtShiftParts[0] || '').trim(),
+      targetDate2: tgtDate2 || null,
+      targetDay2: tgtDate2 ? parseDayNum(tgtDate2) : null,
+      targetShift2: tgtShiftParts[1] ? String(tgtShiftParts[1]).trim() : null,
       reason: String(r[9] || 'Tukar jadwal MOD').trim(),
       status: String(r[10] || 'APPROVED_AND_SYNCED').trim(),
       timestamp: formatIsoCell(r[11]),

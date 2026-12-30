@@ -1305,12 +1305,94 @@ const app = {
     this.onDateFromChange();
   },
 
+  isFullDoubleShift(s) {
+    return /^MOD\s*1\s*[&\/+]\s*2$/i.test(String(s || '').replace(/\s+/g, ' ').trim());
+  },
+
+  syncSecondDateSelectors() {
+    const appName = document.getElementById('cs-applicant')?.value.trim();
+    const targetName = document.getElementById('cs-target')?.value.trim();
+    const dfEl = document.getElementById('cs-date-from');
+    const dfOpt = dfEl ? dfEl.options[dfEl.selectedIndex] : null;
+    const dateFrom = dfEl?.value || '';
+    const shiftFrom = dfOpt?.getAttribute('data-shift') || '';
+
+    const dtEl = document.getElementById('cs-date-to');
+    const dtOpt = dtEl ? dtEl.options[dtEl.selectedIndex] : null;
+    const dateTo = dtEl?.value || '';
+    const shiftTo = dtOpt?.getAttribute('data-shift') || '';
+
+    const p1IsFull = Boolean(dateFrom) && this.isFullDoubleShift(shiftFrom);
+    const p2IsFull = Boolean(dateTo) && this.isFullDoubleShift(shiftTo);
+
+    const dt2Wrap = document.getElementById('cs-date-to-2-wrap');
+    const dt2El = document.getElementById('cs-date-to-2');
+    if (dt2Wrap && dt2El) {
+      if (p1IsFull && dateTo && !p2IsFull && targetName) {
+        const prevVal = dt2El.value;
+        const allP2 = this.getUpcomingShiftsForOfficer(targetName).filter(s => s.dateStr !== dateTo && !this.isFullDoubleShift(s.shift));
+        if (allP2.length > 0) {
+          dt2El.innerHTML = '<option value="">-- Opsional: Pilih Tanggal ke-2 --</option>' + allP2.map(s =>
+            `<option value="${s.dateStr}" data-shift="${s.shift}">${s.label}</option>`
+          ).join('');
+          if (prevVal && allP2.some(s => s.dateStr === prevVal)) dt2El.value = prevVal;
+          dt2Wrap.classList.remove('hidden');
+        } else {
+          dt2El.value = '';
+          dt2Wrap.classList.add('hidden');
+        }
+      } else {
+        dt2El.value = '';
+        dt2Wrap.classList.add('hidden');
+      }
+    }
+
+    const df2Wrap = document.getElementById('cs-date-from-2-wrap');
+    const df2El = document.getElementById('cs-date-from-2');
+    if (df2Wrap && df2El) {
+      if (p2IsFull && dateFrom && !p1IsFull && appName) {
+        const prevVal = df2El.value;
+        const allP1 = this.getUpcomingShiftsForOfficer(appName).filter(s => s.dateStr !== dateFrom && !this.isFullDoubleShift(s.shift));
+        if (allP1.length > 0) {
+          df2El.innerHTML = '<option value="">-- Opsional: Pilih Tanggal ke-2 --</option>' + allP1.map(s =>
+            `<option value="${s.dateStr}" data-shift="${s.shift}">${s.label}</option>`
+          ).join('');
+          if (prevVal && allP1.some(s => s.dateStr === prevVal)) df2El.value = prevVal;
+          df2Wrap.classList.remove('hidden');
+        } else {
+          df2El.value = '';
+          df2Wrap.classList.add('hidden');
+        }
+      } else {
+        df2El.value = '';
+        df2Wrap.classList.add('hidden');
+      }
+    }
+  },
+
+  onDateFrom2Change() {
+    const el = document.getElementById('cs-date-from-2');
+    const opt = el ? el.options[el.selectedIndex] : null;
+    const shiftEl = document.getElementById('cs-shift-from-2');
+    if (shiftEl) shiftEl.value = opt?.getAttribute('data-shift') || '';
+    this.updateValidationState();
+  },
+
+  onDateTo2Change() {
+    const el = document.getElementById('cs-date-to-2');
+    const opt = el ? el.options[el.selectedIndex] : null;
+    const shiftEl = document.getElementById('cs-shift-to-2');
+    if (shiftEl) shiftEl.value = opt?.getAttribute('data-shift') || '';
+    this.updateValidationState();
+  },
+
   onDateFromChange() {
     const dateSelect = document.getElementById('cs-date-from');
     const selectedOpt = dateSelect?.options[dateSelect.selectedIndex];
     const shiftKey = selectedOpt?.getAttribute('data-shift') || 'MOD';
     const shiftSelect = document.getElementById('cs-shift-from');
     if (shiftSelect && shiftKey) shiftSelect.value = shiftKey;
+    this.syncSecondDateSelectors();
     this.updateValidationState();
   },
 
@@ -1348,6 +1430,7 @@ const app = {
     const shiftKey = selectedOpt?.getAttribute('data-shift') || 'MOD';
     const shiftSelect = document.getElementById('cs-shift-to');
     if (shiftSelect && shiftKey) shiftSelect.value = shiftKey;
+    this.syncSecondDateSelectors();
     this.updateValidationState();
   },
 
@@ -1391,12 +1474,33 @@ const app = {
         const dObj = new Date(targetYear, mIdx, d);
         const dayStr = dayNames[dObj.getDay()];
         const dateStr = `${targetYear}-${String(mIdx + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-        results.push({
-          day: d,
-          dateStr,
-          shift,
-          label: `Tanggal ${d} ${monthNamesId[mIdx]} (${dayStr}) - Shift ${shift}`
-        });
+        if (this.isFullDoubleShift(shift)) {
+          results.push({
+            day: d,
+            dateStr,
+            shift: 'MOD 1 & 2',
+            label: `Tgl ${d} ${monthNamesId[mIdx]} (${dayStr}) - MOD 1 & 2 (Full Day / 2 Shift)`
+          });
+          results.push({
+            day: d,
+            dateStr,
+            shift: 'MOD1',
+            label: `Tgl ${d} ${monthNamesId[mIdx]} (${dayStr}) - Hanya MOD 1 Pagi [dari MOD 1&2]`
+          });
+          results.push({
+            day: d,
+            dateStr,
+            shift: 'MOD2',
+            label: `Tgl ${d} ${monthNamesId[mIdx]} (${dayStr}) - Hanya MOD 2 Sore [dari MOD 1&2]`
+          });
+        } else {
+          results.push({
+            day: d,
+            dateStr,
+            shift,
+            label: `Tanggal ${d} ${monthNamesId[mIdx]} (${dayStr}) - Shift ${shift}`
+          });
+        }
       }
     }
     return results;
@@ -1458,16 +1562,36 @@ const app = {
 
     const portalUrl = 'https://mod.appsbee.my.id/jadwal';
 
+    const dateFrom2El = document.getElementById('cs-date-from-2');
+    const dateFrom2Opt = dateFrom2El ? dateFrom2El.options[dateFrom2El.selectedIndex] : null;
+    const dateFrom2 = dateFrom2El?.value || '';
+    const shiftFrom2 = dateFrom2Opt?.getAttribute('data-shift') || '';
+
+    const dateTo2El = document.getElementById('cs-date-to-2');
+    const dateTo2Opt = dateTo2El ? dateTo2El.options[dateTo2El.selectedIndex] : null;
+    const dateTo2 = dateTo2El?.value || '';
+    const shiftTo2 = dateTo2Opt?.getAttribute('data-shift') || '';
+
     let msg = `🏨 *FORM PERUBAHAN JADWAL MOD (CHANGE SCHEDULE)*\n`;
     msg += `━━━━━━━━━━━━━━━━━━━━━━━━━━\n`;
     msg += `📌 *DETAIL PERUBAHAN JADWAL:*\n`;
     msg += `👤 *1. Petugas Pemohon:* ${applicant}\n`;
-    msg += `📅 *Jadwal Asal:* ${this.formatIndonesianDateStr(dateFrom)}\n`;
-    msg += `⏰ *Shift Asal:* ${shiftLabels[shiftFrom] || shiftFrom}\n\n`;
+    if (dateFrom2) {
+      msg += `📅 *Jadwal Asal 1:* ${this.formatIndonesianDateStr(dateFrom)} — ${shiftLabels[shiftFrom] || shiftFrom}\n`;
+      msg += `📅 *Jadwal Asal 2:* ${this.formatIndonesianDateStr(dateFrom2)} — ${shiftLabels[shiftFrom2] || shiftFrom2}\n\n`;
+    } else {
+      msg += `📅 *Jadwal Asal:* ${this.formatIndonesianDateStr(dateFrom)}\n`;
+      msg += `⏰ *Shift Asal:* ${shiftLabels[shiftFrom] || shiftFrom}\n\n`;
+    }
 
     msg += `🔄 *2. Petugas Pengganti:* ${target}\n`;
-    msg += `📅 *Jadwal Pengganti:* ${this.formatIndonesianDateStr(dateTo)}\n`;
-    msg += `⏰ *Shift Pengganti:* ${shiftLabels[shiftTo] || shiftTo}\n\n`;
+    if (dateTo2) {
+      msg += `📅 *Jadwal Pengganti 1:* ${this.formatIndonesianDateStr(dateTo)} — ${shiftLabels[shiftTo] || shiftTo}\n`;
+      msg += `📅 *Jadwal Pengganti 2:* ${this.formatIndonesianDateStr(dateTo2)} — ${shiftLabels[shiftTo2] || shiftTo2}\n\n`;
+    } else {
+      msg += `📅 *Jadwal Pengganti:* ${this.formatIndonesianDateStr(dateTo)}\n`;
+      msg += `⏰ *Shift Pengganti:* ${shiftLabels[shiftTo] || shiftTo}\n\n`;
+    }
 
     msg += `📝 *Alasan Perubahan:* ${reason}\n`;
     msg += `━━━━━━━━━━━━━━━━━━━━━━━━━━\n`;
@@ -1523,14 +1647,28 @@ const app = {
 
     try {
       const waMessage = this.buildChangeScheduleMessage();
+      const dateFrom2El = document.getElementById('cs-date-from-2');
+      const dateFrom2Opt = dateFrom2El ? dateFrom2El.options[dateFrom2El.selectedIndex] : null;
+      const dateFrom2 = dateFrom2El?.value || null;
+      const shiftFrom2 = dateFrom2 ? (dateFrom2Opt?.getAttribute('data-shift') || 'MOD') : null;
+
+      const dateTo2El = document.getElementById('cs-date-to-2');
+      const dateTo2Opt = dateTo2El ? dateTo2El.options[dateTo2El.selectedIndex] : null;
+      const dateTo2 = dateTo2El?.value || null;
+      const shiftTo2 = dateTo2 ? (dateTo2Opt?.getAttribute('data-shift') || 'MOD') : null;
+
       const payload = {
         sheetName: `${this.matrixMonth} ${this.matrixYear}`,
         applicant,
         applicantDate: dateFrom,
         applicantShift: shiftFrom,
+        applicantDate2: dateFrom2,
+        applicantShift2: shiftFrom2,
         target,
         targetDate: dateTo || dateFrom,
         targetShift: shiftTo,
+        targetDate2: dateTo2,
+        targetShift2: shiftTo2,
         reason,
         signatures,
         waMessage
@@ -1781,8 +1919,14 @@ const app = {
         ? dateObj.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
         : '-';
 
-      const shiftFromText = `${shiftLabels[s.applicantShift] || s.applicantShift || 'MOD'} (Tgl ${s.applicantDay || '-'})`;
-      const shiftToText = `${shiftLabels[s.targetShift] || s.targetShift || 'MOD'} (Tgl ${s.targetDay || '-'})`;
+      const shiftFromBase = `${shiftLabels[s.applicantShift] || s.applicantShift || 'MOD'} (Tgl ${s.applicantDay || '-'})`;
+      const shiftFromText = s.applicantDay2
+        ? `${shiftFromBase} + ${shiftLabels[s.applicantShift2] || s.applicantShift2 || 'MOD'} (Tgl ${s.applicantDay2})`
+        : shiftFromBase;
+      const shiftToBase = `${shiftLabels[s.targetShift] || s.targetShift || 'MOD'} (Tgl ${s.targetDay || '-'})`;
+      const shiftToText = s.targetDay2
+        ? `${shiftToBase} + ${shiftLabels[s.targetShift2] || s.targetShift2 || 'MOD'} (Tgl ${s.targetDay2})`
+        : shiftToBase;
 
       return `
         <tr onclick="app.showScheduleChangeReport('${s.id}')" class="clickable-swap-row" title="Klik baris ini untuk membuka Dokumen Resmi SCHEDULE CHANGE MOD">
@@ -1914,17 +2058,22 @@ const app = {
       return dStr;
     };
 
-    const p1FromShift = shiftLabels[swap.applicantShift] || swap.applicantShift || 'MOD';
-    const p1FromDate = formatDateStr(swap.applicantDate);
+    const buildCellHtml = (sh1, d1, sh2, d2) => {
+      const s1 = shiftLabels[sh1] || sh1 || 'MOD';
+      const dt1 = formatDateStr(d1);
+      let html = `<strong>${s1}</strong><br><span>${dt1}</span>`;
+      if (d2) {
+        const s2 = shiftLabels[sh2] || sh2 || 'MOD';
+        const dt2 = formatDateStr(d2);
+        html += `<div style="margin-top:4px;padding-top:4px;border-top:1px dashed #cbd5e1;"><strong>${s2}</strong><br><span>${dt2}</span></div>`;
+      }
+      return html;
+    };
 
-    const p2FromShift = shiftLabels[swap.targetShift] || swap.targetShift || 'MOD';
-    const p2FromDate = formatDateStr(swap.targetDate || swap.applicantDate);
-
-    const p1ToShift = p2FromShift;
-    const p1ToDate = p2FromDate;
-
-    const p2ToShift = p1FromShift;
-    const p2ToDate = p1FromDate;
+    const p1FromHtml = buildCellHtml(swap.applicantShift, swap.applicantDate, swap.applicantShift2, swap.applicantDate2);
+    const p2FromHtml = buildCellHtml(swap.targetShift, swap.targetDate || swap.applicantDate, swap.targetShift2, swap.targetDate2);
+    const p1ToHtml = p2FromHtml;
+    const p2ToHtml = p1FromHtml;
 
     const sigs = swap.signatures || {};
 
@@ -1975,25 +2124,13 @@ const app = {
             </tr>
             <tr>
               <td class="col-label-field">FROM</td>
-              <td class="col-value-field">
-                <strong>${p1FromShift}</strong><br>
-                <span>${p1FromDate}</span>
-              </td>
-              <td class="col-value-field">
-                <strong>${p2FromShift}</strong><br>
-                <span>${p2FromDate}</span>
-              </td>
+              <td class="col-value-field">${p1FromHtml}</td>
+              <td class="col-value-field">${p2FromHtml}</td>
             </tr>
             <tr>
               <td class="col-label-field">TO</td>
-              <td class="col-value-field">
-                <strong>${p1ToShift}</strong><br>
-                <span>${p1ToDate}</span>
-              </td>
-              <td class="col-value-field">
-                <strong>${p2ToShift}</strong><br>
-                <span>${p2ToDate}</span>
-              </td>
+              <td class="col-value-field">${p1ToHtml}</td>
+              <td class="col-value-field">${p2ToHtml}</td>
             </tr>
           </tbody>
         </table>

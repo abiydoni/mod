@@ -905,6 +905,13 @@
             </select>
             <input type="hidden" id="cs-shift-from" value="MOD">
           </div>
+          <div class="form-group mb-1 hidden" id="cs-date-from-2-wrap">
+            <label for="cs-date-from-2">📅 Tanggal Shift Asal ke-2 (Pengimbang MOD 1&amp;2):</label>
+            <select id="cs-date-from-2" class="form-input" onchange="app.onDateFrom2Change()">
+              <option value="">-- Opsional: Pilih Tanggal ke-2 --</option>
+            </select>
+            <input type="hidden" id="cs-shift-from-2" value="">
+          </div>
         </div>
 
         <!-- Pihak 2 (Pengganti) -->
@@ -923,6 +930,13 @@
               <option value="">-- Pilih Nama Pengganti Dahulu --</option>
             </select>
             <input type="hidden" id="cs-shift-to" value="MOD">
+          </div>
+          <div class="form-group mb-1 hidden" id="cs-date-to-2-wrap">
+            <label for="cs-date-to-2">📅 Tanggal Shift Pengganti ke-2 (Pengimbang MOD 1&amp;2):</label>
+            <select id="cs-date-to-2" class="form-input" onchange="app.onDateTo2Change()">
+              <option value="">-- Opsional: Pilih Tanggal ke-2 --</option>
+            </select>
+            <input type="hidden" id="cs-shift-to-2" value="">
           </div>
         </div>
 
@@ -1197,6 +1211,6 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden"></div>
 
-  <script src="app.js?v=1.8.18"></script>
+  <script src="app.js?v=1.8.19"></script>
 </body>
 </html>

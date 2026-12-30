@@ -937,8 +937,17 @@ function normalizeSwapSheetName(val) {
 
 function normalizeSwapRecord(rec) {
   if (!rec || typeof rec !== 'object') return rec;
-  const appDate = normalizeSwapDateStr(rec.applicantDate);
-  const tgtDate = normalizeSwapDateStr(rec.targetDate || appDate);
+  const splitPipe = (v) => (typeof v === 'string' && v.includes('|')) ? v.split('|').map(x => x.trim()) : [v];
+  const appDateParts = splitPipe(rec.applicantDate);
+  const appShiftParts = splitPipe(rec.applicantShift);
+  const tgtDateParts = splitPipe(rec.targetDate || rec.applicantDate);
+  const tgtShiftParts = splitPipe(rec.targetShift);
+
+  const appDate = normalizeSwapDateStr(appDateParts[0]);
+  const appDate2 = rec.applicantDate2 ? normalizeSwapDateStr(rec.applicantDate2) : (appDateParts[1] ? normalizeSwapDateStr(appDateParts[1]) : null);
+  const tgtDate = normalizeSwapDateStr(tgtDateParts[0]);
+  const tgtDate2 = rec.targetDate2 ? normalizeSwapDateStr(rec.targetDate2) : (tgtDateParts[1] ? normalizeSwapDateStr(tgtDateParts[1]) : null);
+
   const parseDay = (ds) => {
     if (!ds) return 0;
     const p = String(ds).split('-');
@@ -949,8 +958,16 @@ function normalizeSwapRecord(rec) {
     sheetName: normalizeSwapSheetName(rec.sheetName),
     applicantDate: appDate,
     applicantDay: rec.applicantDay || parseDay(appDate),
+    applicantShift: appShiftParts[0] || rec.applicantShift,
+    applicantDate2: appDate2 || null,
+    applicantDay2: appDate2 ? (rec.applicantDay2 || parseDay(appDate2)) : null,
+    applicantShift2: rec.applicantShift2 || appShiftParts[1] || null,
     targetDate: tgtDate,
-    targetDay: rec.targetDay || parseDay(tgtDate)
+    targetDay: rec.targetDay || parseDay(tgtDate),
+    targetShift: tgtShiftParts[0] || rec.targetShift,
+    targetDate2: tgtDate2 || null,
+    targetDay2: tgtDate2 ? (rec.targetDay2 || parseDay(tgtDate2)) : null,
+    targetShift2: rec.targetShift2 || tgtShiftParts[1] || null
   };
 }
 

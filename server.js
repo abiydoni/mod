@@ -240,9 +240,13 @@ app.post('/api/schedule/change-request', swapLimiter, async (req, res) => {
       applicant,
       applicantDate,
       applicantShift = 'MOD',
+      applicantDate2 = null,
+      applicantShift2 = null,
       target,
       targetDate,
       targetShift = 'MOD',
+      targetDate2 = null,
+      targetShift2 = null,
       reason = 'Tukar jadwal MOD',
       signatures = {},
       waMessage = null
@@ -253,9 +257,13 @@ app.post('/api/schedule/change-request', swapLimiter, async (req, res) => {
       applicant,
       applicantDate,
       applicantShift,
+      applicantDate2,
+      applicantShift2,
       target,
       targetDate,
       targetShift,
+      targetDate2,
+      targetShift2,
       reason,
       signatures,
       submittedBy: req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'Web/Mobile Client'
@@ -293,16 +301,22 @@ app.post('/api/schedule/change-request', swapLimiter, async (req, res) => {
 
       const portalUrl = 'https://mod.appsbee.my.id/jadwal';
 
+      const p1Lines = applicantDate2
+        ? `📅 *Jadwal Asal 1:* ${formatIndoDate(applicantDate)} — ${shiftLabels[applicantShift] || applicantShift}\n📅 *Jadwal Asal 2:* ${formatIndoDate(applicantDate2)} — ${shiftLabels[applicantShift2] || applicantShift2}\n\n`
+        : `📅 *Jadwal Asal:* ${formatIndoDate(applicantDate)}\n⏰ *Shift Asal:* ${shiftLabels[applicantShift] || applicantShift}\n\n`;
+
+      const p2Lines = targetDate2
+        ? `📅 *Jadwal Pengganti 1:* ${formatIndoDate(targetDate || applicantDate)} — ${shiftLabels[targetShift] || targetShift}\n📅 *Jadwal Pengganti 2:* ${formatIndoDate(targetDate2)} — ${shiftLabels[targetShift2] || targetShift2}\n\n`
+        : `📅 *Jadwal Pengganti:* ${formatIndoDate(targetDate || applicantDate)}\n⏰ *Shift Pengganti:* ${shiftLabels[targetShift] || targetShift}\n\n`;
+
       const finalWaMsg = waMessage || (
         `🏨 *FORM PERUBAHAN JADWAL MOD (CHANGE SCHEDULE)*\n` +
         `━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
         `📌 *DETAIL PERUBAHAN JADWAL:*\n` +
         `👤 *1. Petugas Pemohon:* ${applicant}\n` +
-        `📅 *Jadwal Asal:* ${formatIndoDate(applicantDate)}\n` +
-        `⏰ *Shift Asal:* ${shiftLabels[applicantShift] || applicantShift}\n\n` +
+        p1Lines +
         `🔄 *2. Petugas Pengganti:* ${target}\n` +
-        `📅 *Jadwal Pengganti:* ${formatIndoDate(targetDate || applicantDate)}\n` +
-        `⏰ *Shift Pengganti:* ${shiftLabels[targetShift] || targetShift}\n\n` +
+        p2Lines +
         `📝 *Alasan Perubahan:* ${reason}\n` +
         `━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
         `🔗 *Portal Jadwal:* ${portalUrl}`

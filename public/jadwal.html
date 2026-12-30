@@ -146,6 +146,13 @@
               </select>
               <input type="hidden" id="cs-shift-from" value="MOD">
             </div>
+            <div class="cs-field hidden" id="cs-date-from-2-wrap" style="grid-column: 1 / -1;">
+              <label for="cs-date-from-2" class="cs-label">📅 Jadwal Shift Asal ke-2 <span style="color:#c084fc;">(Pengimbang MOD 1&amp;2)</span></label>
+              <select id="cs-date-from-2" class="cs-select" onchange="jadwalApp.onDateFrom2Change()">
+                <option value="">-- Opsional: Pilih Tanggal ke-2 --</option>
+              </select>
+              <input type="hidden" id="cs-shift-from-2" value="">
+            </div>
           </div>
 
           <div class="cs-swap-divider">
@@ -172,6 +179,13 @@
               </select>
               <input type="hidden" id="cs-shift-to" value="MOD">
             </div>
+            <div class="cs-field hidden" id="cs-date-to-2-wrap" style="grid-column: 1 / -1;">
+              <label for="cs-date-to-2" class="cs-label">📅 Jadwal Shift Pengganti ke-2 <span style="color:#c084fc;">(Pengimbang MOD 1&amp;2)</span></label>
+              <select id="cs-date-to-2" class="cs-select" onchange="jadwalApp.onDateTo2Change()">
+                <option value="">-- Opsional: Pilih Tanggal ke-2 --</option>
+              </select>
+              <input type="hidden" id="cs-shift-to-2" value="">
+            </div>
           </div>
         </div>
 
@@ -190,6 +204,7 @@
               <span class="cs-summary-date" id="prev-p2-date">-</span>
             </div>
           </div>
+          <div id="cs-swap-balance-note" class="hidden" style="margin-top:8px; padding:6px 10px; border-radius:8px; font-size:0.74rem; text-align:center;"></div>
         </div>
 
         <!-- Alasan Pertukaran (Ringkas & Bersih) -->
@@ -299,6 +314,6 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden"></div>
 
-  <script src="jadwal.js?v=1.8.13"></script>
+  <script src="jadwal.js?v=1.8.14"></script>
 </body>
 </html>
