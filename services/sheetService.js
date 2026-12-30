@@ -1187,11 +1187,12 @@ function withSheetSwapLock(sheetName, fn) {
   const prev = swapQueueBySheet.get(key) || Promise.resolve();
   const next = prev.catch(() => {}).then(() => fn());
   swapQueueBySheet.set(key, next);
-  next.finally(() => {
+  const cleanup = () => {
     if (swapQueueBySheet.get(key) === next) {
       swapQueueBySheet.delete(key);
     }
-  });
+  };
+  next.then(cleanup, cleanup);
   return next;
 }
 
@@ -1264,20 +1265,31 @@ async function applyScheduleChangeRequestLocked({
     throw new Error('Petugas pemohon dan petugas pengganti tidak boleh orang yang sama.');
   }
 
-  const parseDay = (d) => {
+  const monthNamesEn = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const sheetParts = String(targetSheet || '').trim().split(/\s+/);
+  const expectedMonthNum = sheetParts.length >= 2 ? (monthNamesEn.indexOf(sheetParts[0]) + 1) : 0;
+  const expectedYearNum = sheetParts.length >= 2 ? parseInt(sheetParts[1], 10) : 0;
+
+  const parseDay = (d, label = 'Tanggal') => {
     if (typeof d === 'number') return d;
     if (!d) return 0;
     if (typeof d === 'string' && d.includes('-')) {
-      const parts = d.split('-');
-      return parseInt(parts[2], 10);
+      const parts = d.trim().split('-');
+      const yr = parseInt(parts[0], 10);
+      const mo = parseInt(parts[1], 10);
+      const dy = parseInt(parts[2], 10);
+      if (expectedYearNum && expectedMonthNum && (yr !== expectedYearNum || mo !== expectedMonthNum)) {
+        throw new Error(`${label} (${d}) tidak sesuai dengan periode jadwal ${targetSheet}. Silakan pilih tanggal resmi dari jadwal bulan aktif.`);
+      }
+      return dy;
     }
     return parseInt(d, 10);
   };
 
-  const dayFrom = parseDay(applicantDate);
-  const dayFrom2 = applicantDate2 ? parseDay(applicantDate2) : 0;
-  const dayTo = parseDay(targetDate || applicantDate);
-  const dayTo2 = targetDate2 ? parseDay(targetDate2) : 0;
+  const dayFrom = parseDay(applicantDate, 'Tanggal shift asal');
+  const dayFrom2 = applicantDate2 ? parseDay(applicantDate2, 'Tanggal shift asal ke-2') : 0;
+  const dayTo = parseDay(targetDate || applicantDate, 'Tanggal shift pengganti');
+  const dayTo2 = targetDate2 ? parseDay(targetDate2, 'Tanggal shift pengganti ke-2') : 0;
 
   if (!dayFrom || dayFrom < 1 || dayFrom > 31) {
     throw new Error('Tanggal shift asal tidak valid.');

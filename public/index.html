@@ -10,8 +10,8 @@
   <link rel="icon" type="image/x-icon" href="favicon.ico">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="apple-touch-icon" href="logo.png">
-  <link rel="stylesheet" href="style.css?v=1.8.12">
-  <link rel="stylesheet" href="jadwal.css?v=1.8.9">
+  <link rel="stylesheet" href="style.css?v=1.8.13">
+  <link rel="stylesheet" href="jadwal.css?v=1.8.10">
 </head>
 <body>
   <!-- Top Global Progress Indicator -->
@@ -888,6 +888,8 @@
         <button class="modal-close" onclick="app.closeModal('modal-change-schedule')">&times;</button>
       </div>
       <div class="modal-body">
+        <div id="cs-period-badge" class="cs-period-badge mb-3">📅 Deteksi otomatis dari jadwal aktif...</div>
+
         <!-- Pihak 1 (Pemohon) -->
         <div class="panel-card form-section-card mb-3">
           <strong class="form-section-title text-primary">👤 Pihak 1 (Petugas Pemohon):</strong>
@@ -896,13 +898,15 @@
             <select id="cs-applicant" class="form-input" onchange="app.onApplicantChange()">
               <option value="">-- Pilih Nama Petugas --</option>
             </select>
+            <div id="cs-p1-badge" class="cs-officer-meta hidden"></div>
           </div>
 
           <div class="form-group mb-1">
-            <label for="cs-date-from">📅 Tanggal Shift Asal (Belum Terlaksana):</label>
-            <select id="cs-date-from" class="form-input" onchange="app.onDateFromChange()">
+            <label for="cs-date-from">📅 Tanggal Shift Asal (Otomatis Terdeteksi):</label>
+            <select id="cs-date-from" class="form-input" onchange="app.onDateFromChange()" disabled>
               <option value="">-- Pilih Nama Petugas Dahulu --</option>
             </select>
+            <div id="cs-date-from-hint" class="cs-auto-hint hidden"></div>
             <input type="hidden" id="cs-shift-from" value="MOD">
           </div>
           <div class="form-group mb-1 hidden" id="cs-date-from-2-wrap">
@@ -910,6 +914,7 @@
             <select id="cs-date-from-2" class="form-input" onchange="app.onDateFrom2Change()">
               <option value="">-- Opsional: Pilih Tanggal ke-2 --</option>
             </select>
+            <div id="cs-date-from-2-hint" class="cs-auto-hint hidden"></div>
             <input type="hidden" id="cs-shift-from-2" value="">
           </div>
         </div>
@@ -922,13 +927,15 @@
             <select id="cs-target" class="form-input" onchange="app.onTargetChange()">
               <option value="">-- Pilih Nama Petugas Pengganti --</option>
             </select>
+            <div id="cs-p2-badge" class="cs-officer-meta hidden"></div>
           </div>
 
           <div class="form-group mb-1">
-            <label for="cs-date-to">📅 Tanggal Shift Pengganti / Ditukar:</label>
-            <select id="cs-date-to" class="form-input" onchange="app.onDateToChange()">
+            <label for="cs-date-to">📅 Tanggal Shift Pengganti (Otomatis Terdeteksi):</label>
+            <select id="cs-date-to" class="form-input" onchange="app.onDateToChange()" disabled>
               <option value="">-- Pilih Nama Pengganti Dahulu --</option>
             </select>
+            <div id="cs-date-to-hint" class="cs-auto-hint hidden"></div>
             <input type="hidden" id="cs-shift-to" value="MOD">
           </div>
           <div class="form-group mb-1 hidden" id="cs-date-to-2-wrap">
@@ -936,6 +943,7 @@
             <select id="cs-date-to-2" class="form-input" onchange="app.onDateTo2Change()">
               <option value="">-- Opsional: Pilih Tanggal ke-2 --</option>
             </select>
+            <div id="cs-date-to-2-hint" class="cs-auto-hint hidden"></div>
             <input type="hidden" id="cs-shift-to-2" value="">
           </div>
         </div>
@@ -1211,6 +1219,6 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden"></div>
 
-  <script src="app.js?v=1.8.19"></script>
+  <script src="app.js?v=1.8.20"></script>
 </body>
 </html>

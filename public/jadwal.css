@@ -2105,3 +2105,75 @@ body.public-jadwal-body {
 .public-jadwal-body .btn-matrix-action:active {
   transform: scale(0.95) !important;
 }
+
+/* Automatic MOD Detection UI (Change Schedule) */
+.cs-period-badge {
+  background: rgba(56, 189, 248, 0.12) !important;
+  border: 1px solid rgba(56, 189, 248, 0.35) !important;
+  color: #bae6fd !important;
+  border-radius: 10px !important;
+  padding: 8px 12px !important;
+  font-size: 0.78rem !important;
+  font-weight: 600 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  margin-bottom: 10px !important;
+}
+
+.cs-detected-dates {
+  margin-top: 6px !important;
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 5px !important;
+  align-items: center !important;
+  font-size: 0.74rem !important;
+  color: #cbd5e1 !important;
+}
+
+.cs-detected-chip {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  padding: 2px 8px !important;
+  border-radius: 999px !important;
+  font-size: 0.72rem !important;
+  font-weight: 600 !important;
+  background: rgba(16, 185, 129, 0.16) !important;
+  border: 1px solid rgba(16, 185, 129, 0.35) !important;
+  color: #6ee7b7 !important;
+}
+
+.cs-detected-chip.chip-mod12 {
+  background: rgba(168, 85, 247, 0.18) !important;
+  border-color: rgba(192, 132, 252, 0.45) !important;
+  color: #e9d5ff !important;
+}
+
+.cs-auto-hint {
+  margin-top: 5px !important;
+  font-size: 0.74rem !important;
+  color: #34d399 !important;
+  font-weight: 600 !important;
+  line-height: 1.35 !important;
+}
+
+.cs-auto-hint.hint-warn {
+  color: #fbbf24 !important;
+}
+
+#modal-change-schedule select.cs-select-auto-locked,
+.cs-select.cs-select-auto-locked {
+  border-color: rgba(16, 185, 129, 0.65) !important;
+  background: rgba(6, 78, 59, 0.28) !important;
+  color: #ecfdf5 !important;
+  opacity: 1 !important;
+  cursor: default !important;
+}
+
+#modal-change-schedule select:disabled:not(.cs-select-auto-locked),
+.cs-select:disabled:not(.cs-select-auto-locked) {
+  opacity: 0.58 !important;
+  cursor: not-allowed !important;
+}

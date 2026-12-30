@@ -2562,3 +2562,71 @@ textarea {
 #tab-swaps .logs-table td:last-child {
   white-space: nowrap !important;
 }
+
+/* Automatic MOD Detection UI (PC Dashboard Change Schedule Modal) */
+.cs-period-badge {
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #bae6fd;
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cs-detected-dates {
+  margin-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  font-size: 0.76rem;
+  color: #cbd5e1;
+}
+
+.cs-detected-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  color: #6ee7b7;
+}
+
+.cs-detected-chip.chip-mod12 {
+  background: rgba(168, 85, 247, 0.18);
+  border-color: rgba(192, 132, 252, 0.45);
+  color: #e9d5ff;
+}
+
+.cs-auto-hint {
+  margin-top: 5px;
+  font-size: 0.76rem;
+  color: #34d399;
+  font-weight: 600;
+}
+
+.cs-auto-hint.hint-warn {
+  color: #fbbf24;
+}
+
+.form-input.cs-select-auto-locked {
+  border-color: rgba(16, 185, 129, 0.65) !important;
+  background: rgba(6, 78, 59, 0.28) !important;
+  color: #ecfdf5 !important;
+  opacity: 1 !important;
+  cursor: default !important;
+}
+
+.form-input:disabled:not(.cs-select-auto-locked) {
+  opacity: 0.58;
+  cursor: not-allowed;
+}

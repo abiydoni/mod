@@ -16,8 +16,8 @@
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="apple-touch-icon" href="logo.png">
   <link rel="manifest" href="manifest.json?v=1.0.0">
-  <link rel="stylesheet" href="style.css?v=1.8.12">
-  <link rel="stylesheet" href="jadwal.css?v=1.8.9">
+  <link rel="stylesheet" href="style.css?v=1.8.13">
+  <link rel="stylesheet" href="jadwal.css?v=1.8.10">
 </head>
 <body class="public-jadwal-body">
   <!-- Ambient background glow -->
@@ -123,6 +123,7 @@
 
       <!-- Clean Scrollable Body -->
       <div class="cs-body">
+        <div id="cs-period-badge" class="cs-period-badge">📅 Deteksi otomatis dari jadwal aktif...</div>
         
         <!-- Pertukaran Jadwal (Clean Combined Card) -->
         <div class="cs-card">
@@ -140,10 +141,11 @@
             </div>
 
             <div class="cs-field">
-              <label for="cs-date-from" class="cs-label">Jadwal Shift Asal</label>
-              <select id="cs-date-from" class="cs-select" onchange="jadwalApp.onDateFromChange()">
-                <option value="">-- Pilih Jadwal Asal --</option>
+              <label for="cs-date-from" class="cs-label">Jadwal Shift Asal (Otomatis Terdeteksi)</label>
+              <select id="cs-date-from" class="cs-select" onchange="jadwalApp.onDateFromChange()" disabled>
+                <option value="">-- Pilih Nama Petugas Dahulu --</option>
               </select>
+              <div id="cs-date-from-hint" class="cs-auto-hint hidden"></div>
               <input type="hidden" id="cs-shift-from" value="MOD">
             </div>
             <div class="cs-field hidden" id="cs-date-from-2-wrap" style="grid-column: 1 / -1;">
@@ -151,6 +153,7 @@
               <select id="cs-date-from-2" class="cs-select" onchange="jadwalApp.onDateFrom2Change()">
                 <option value="">-- Opsional: Pilih Tanggal ke-2 --</option>
               </select>
+              <div id="cs-date-from-2-hint" class="cs-auto-hint hidden"></div>
               <input type="hidden" id="cs-shift-from-2" value="">
             </div>
           </div>
@@ -173,10 +176,11 @@
             </div>
 
             <div class="cs-field">
-              <label for="cs-date-to" class="cs-label">Jadwal Shift Pengganti</label>
-              <select id="cs-date-to" class="cs-select" onchange="jadwalApp.onDateToChange()">
-                <option value="">-- Pilih Jadwal Pengganti --</option>
+              <label for="cs-date-to" class="cs-label">Jadwal Shift Pengganti (Otomatis Terdeteksi)</label>
+              <select id="cs-date-to" class="cs-select" onchange="jadwalApp.onDateToChange()" disabled>
+                <option value="">-- Pilih Nama Pengganti Dahulu --</option>
               </select>
+              <div id="cs-date-to-hint" class="cs-auto-hint hidden"></div>
               <input type="hidden" id="cs-shift-to" value="MOD">
             </div>
             <div class="cs-field hidden" id="cs-date-to-2-wrap" style="grid-column: 1 / -1;">
@@ -184,6 +188,7 @@
               <select id="cs-date-to-2" class="cs-select" onchange="jadwalApp.onDateTo2Change()">
                 <option value="">-- Opsional: Pilih Tanggal ke-2 --</option>
               </select>
+              <div id="cs-date-to-2-hint" class="cs-auto-hint hidden"></div>
               <input type="hidden" id="cs-shift-to-2" value="">
             </div>
           </div>
@@ -314,6 +319,6 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden"></div>
 
-  <script src="jadwal.js?v=1.8.14"></script>
+  <script src="jadwal.js?v=1.8.15"></script>
 </body>
 </html>
