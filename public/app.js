@@ -74,25 +74,14 @@ const app = {
   },
 
   showLoginOverlay() {
-    const overlay = document.getElementById('login-overlay');
-    if (overlay) {
-      overlay.classList.remove('hidden');
-      overlay.style.display = 'flex';
-      overlay.style.visibility = 'visible';
-      overlay.style.pointerEvents = 'auto';
-      const input = document.getElementById('login-username');
-      if (input) setTimeout(() => input.focus(), 80);
+    // Dedicated login page — redirect cleanly instead of mixing with dashboard
+    if (window.location.pathname !== '/login') {
+      window.location.replace('/login');
     }
   },
 
   hideLoginOverlay() {
-    const overlay = document.getElementById('login-overlay');
-    if (overlay) {
-      overlay.classList.add('hidden');
-      overlay.style.display = 'none';
-      overlay.style.visibility = 'hidden';
-      overlay.style.pointerEvents = 'none';
-    }
+    // No-op: login now lives on standalone /login page
   },
 
   async loadInitialData() {
@@ -165,9 +154,13 @@ const app = {
       if (setWaBadge) setWaBadge.innerText = waTxt;
     }
     if (cronPill && this.config && this.config.schedules) {
-      const cronTxt = `⏰ Cron: ${this.config.schedules.MOD1?.time || '09:00'}, ${this.config.schedules.MOD2?.time || '16:00'}, ${this.config.schedules.MOD?.time || '18:00'} WIB`;
+      const t1 = this.config.schedules.MOD1?.time || '08:00';
+      const t2 = this.config.schedules.MOD2?.time || '15:00';
+      const t12 = this.config.schedules.MOD12?.time || '08:00';
+      const tm = this.config.schedules.MOD?.time || '17:00';
+      const cronTxt = `⏰ Cron (4 Shift): MOD1 ${t1}, MOD2 ${t2}, MOD1&2 ${t12}, MOD ${tm} WIB`;
       cronPill.innerText = cronTxt;
-      if (setCronBadge) setCronBadge.innerText = cronTxt;
+      if (setCronBadge) setCronBadge.innerText = '⏰ Cron: 4 Shift Aktif';
     }
   },
 
@@ -631,23 +624,46 @@ const app = {
       }
 
       if (this.config.schedules) {
+        const mod1Time = this.config.schedules.MOD1?.time || '08:00';
+        const mod2Time = this.config.schedules.MOD2?.time || '15:00';
+        const mod12Time = this.config.schedules.MOD12?.time || '08:00';
+        const modTime = this.config.schedules.MOD?.time || '17:00';
+
         const tMod1 = document.getElementById('cfg-time-mod1');
-        if (tMod1) tMod1.value = this.config.schedules.MOD1?.time || '09:00';
+        if (tMod1) tMod1.value = mod1Time;
 
         const tMod2 = document.getElementById('cfg-time-mod2');
-        if (tMod2) tMod2.value = this.config.schedules.MOD2?.time || '16:00';
+        if (tMod2) tMod2.value = mod2Time;
+
+        const tMod12 = document.getElementById('cfg-time-mod12');
+        if (tMod12) tMod12.value = mod12Time;
 
         const tMod = document.getElementById('cfg-time-mod');
-        if (tMod) tMod.value = this.config.schedules.MOD?.time || '18:00';
+        if (tMod) tMod.value = modTime;
 
         const cMod1 = document.getElementById('cron-time-mod1');
-        if (cMod1) cMod1.innerText = `${this.config.schedules.MOD1?.time || '09:00'} WIB`;
+        if (cMod1) cMod1.innerText = `${mod1Time} WIB`;
 
         const cMod2 = document.getElementById('cron-time-mod2');
-        if (cMod2) cMod2.innerText = `${this.config.schedules.MOD2?.time || '16:00'} WIB`;
+        if (cMod2) cMod2.innerText = `${mod2Time} WIB`;
+
+        const cMod12 = document.getElementById('cron-time-mod12');
+        if (cMod12) cMod12.innerText = `${mod12Time} WIB`;
 
         const cMod = document.getElementById('cron-time-mod');
-        if (cMod) cMod.innerText = `${this.config.schedules.MOD?.time || '18:00'} WIB`;
+        if (cMod) cMod.innerText = `${modTime} WIB`;
+
+        const cardMod1 = document.getElementById('card-time-mod1');
+        if (cardMod1) cardMod1.innerText = `${mod1Time} WIB`;
+
+        const cardMod2 = document.getElementById('card-time-mod2');
+        if (cardMod2) cardMod2.innerText = `${mod2Time} WIB`;
+
+        const cardMod12 = document.getElementById('card-time-mod12');
+        if (cardMod12) cardMod12.innerText = `${mod12Time} WIB`;
+
+        const cardMod = document.getElementById('card-time-mod');
+        if (cardMod) cardMod.innerText = `${modTime} WIB`;
       }
       
       const currentSelectedTemplate = document.getElementById('cfg-template-select')?.value || 'MOD1';
@@ -736,13 +752,15 @@ const app = {
 
     renderList('list-mod1', duty?.MOD1, 'Tidak ada petugas MOD 1 pada tanggal ini');
     renderList('list-mod2', duty?.MOD2, 'Tidak ada petugas MOD 2 pada tanggal ini');
+    renderList('list-mod12', duty?.MOD12, 'Tidak ada petugas MOD 1 & 2 pada tanggal ini');
     renderList('list-mod', duty?.MOD, 'Tidak ada petugas MOD pada tanggal ini');
   },
 
   switchPreviewShift(shiftKey) {
     this.selectedShift = shiftKey;
     document.querySelectorAll('.preview-toggle-group .btn-chip').forEach(chip => {
-      chip.classList.toggle('active', chip.innerText.includes(shiftKey) || (shiftKey === 'ALL' && chip.innerText.includes('Semua')));
+      const ds = chip.getAttribute('data-shift');
+      chip.classList.toggle('active', ds ? ds === shiftKey : (shiftKey === 'ALL' && chip.innerText.includes('Semua')));
     });
     this.updateWhatsAppPreview();
   },
@@ -764,9 +782,10 @@ const app = {
       
       const schedules = (this.config && this.config.schedules) || {};
       const timeMap = {
-        'MOD1': schedules.MOD1?.time || '09:00',
-        'MOD2': schedules.MOD2?.time || '16:00',
-        'MOD': schedules.MOD?.time || '18:00',
+        'MOD1': schedules.MOD1?.time || '08:00',
+        'MOD2': schedules.MOD2?.time || '15:00',
+        'MOD12': schedules.MOD12?.time || '08:00',
+        'MOD': schedules.MOD?.time || '17:00',
         'ALL': '08:00'
       };
       const previewTime = document.getElementById('wa-preview-time');
@@ -1977,9 +1996,10 @@ const app = {
   openSendModal(shiftKey) {
     this.pendingModalShift = shiftKey;
     const titles = {
-      'MOD1': 'Kirim Notifikasi Shift Pagi (MOD 1 - Masuk 09:00)',
-      'MOD2': 'Kirim Notifikasi Shift Sore (MOD 2 - Masuk 16:00)',
-      'MOD': 'Kirim Notifikasi Shift Sore (MOD - Masuk 18:00 / Weekday)',
+      'MOD1': 'Kirim Notifikasi Shift Pagi (MOD 1 - 09:00 - 17:00 WIB)',
+      'MOD2': 'Kirim Notifikasi Shift Sore (MOD 2 - 16:00 - 23:00 WIB)',
+      'MOD12': 'Kirim Notifikasi Full Day (MOD 1 & 2 - 09:00 - 23:00 WIB)',
+      'MOD': 'Kirim Notifikasi Shift Sore (MOD - 18:00 - 23:00 WIB / Weekday)',
       'ALL': 'Kirim Ringkasan Semua Shift Hari Ini'
     };
     const modalTitle = document.getElementById('modal-send-title');
@@ -2472,9 +2492,10 @@ const app = {
     if (!this.config.messageTemplates) this.config.messageTemplates = {};
     this.config.messageTemplates[activeTemplate] = templateText;
 
-    const timeMod1 = document.getElementById('cfg-time-mod1')?.value || '09:00';
-    const timeMod2 = document.getElementById('cfg-time-mod2')?.value || '16:00';
-    const timeMod = document.getElementById('cfg-time-mod')?.value || '18:00';
+    const timeMod1 = document.getElementById('cfg-time-mod1')?.value || '08:00';
+    const timeMod2 = document.getElementById('cfg-time-mod2')?.value || '15:00';
+    const timeMod12 = document.getElementById('cfg-time-mod12')?.value || '08:00';
+    const timeMod = document.getElementById('cfg-time-mod')?.value || '17:00';
 
     const newConfig = {
       ...this.config,
@@ -2496,19 +2517,25 @@ const app = {
         MOD1: {
           time: timeMod1,
           cron: this.timeToCron(timeMod1),
-          label: 'Pagi (MOD 1 - 09:00)',
+          label: 'Pagi (MOD 1 - 09:00 - 17:00)',
           enabled: true
         },
         MOD2: {
           time: timeMod2,
           cron: this.timeToCron(timeMod2),
-          label: 'Sore (MOD 2 - 16:00)',
+          label: 'Sore (MOD 2 - 16:00 - 23:00)',
+          enabled: true
+        },
+        MOD12: {
+          time: timeMod12,
+          cron: this.timeToCron(timeMod12),
+          label: 'Full Day (MOD 1 & 2 - 09:00 - 23:00)',
           enabled: true
         },
         MOD: {
           time: timeMod,
           cron: this.timeToCron(timeMod),
-          label: 'Sore (MOD - 18:00)',
+          label: 'Sore (MOD - 18:00 - 23:00)',
           enabled: true
         }
       },
@@ -3389,8 +3416,8 @@ const app = {
       <div><strong>👥 Petugas Aktif:</strong> ${officersToSchedule.length} Karyawan Terdaftar</div>
       <div class="mt-1"><strong>⚡ Aturan Pola Rotasi:</strong></div>
       <ul>
-        <li><strong>Sabtu & Minggu (Weekend):</strong> 2 Petugas per hari (MOD1 Pagi 09:00 & MOD2 Sore 16:00)</li>
-        <li><strong>Senin - Jumat (Weekday):</strong> 1 Petugas per hari (MOD Sore 18:00)</li>
+        <li><strong>Sabtu & Minggu (Weekend):</strong> 2 Shift per hari (MOD1 Pagi 09:00 - 17:00 &amp; MOD2 Sore 16:00 - 23:00) atau bisa diedit manual menjadi <strong>MOD 1 &amp; 2 (Full Day 09:00 - 23:00)</strong></li>
+        <li><strong>Senin - Jumat (Weekday):</strong> 1 Petugas per hari (MOD Sore 18:00 - 23:00)</li>
         <li><strong>Urutan Rotasi:</strong> Mengikuti hierarki Level & Jarak Shift Bulan Sebelumnya (${nextInfo.currentMonthId} ${nextInfo.currentYear}) secara adil</li>
       </ul>
     `;
@@ -3764,17 +3791,7 @@ const app = {
       m.style.pointerEvents = 'none';
     });
 
-    this.showLoginOverlay();
-    const alertBox = document.getElementById('login-alert-box');
-    if (alertBox) alertBox.classList.add('hidden');
-    const uInp = document.getElementById('login-username');
-    const pInp = document.getElementById('login-password');
-    if (uInp) {
-      uInp.value = '';
-      setTimeout(() => uInp.focus(), 100);
-    }
-    if (pInp) pInp.value = '';
-    this.showToast('🚪 Anda telah keluar dari sistem (Logged out).', 'success');
+    window.location.replace('/login');
   },
 
   openChangePasswordModal(e) {

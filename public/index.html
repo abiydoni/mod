@@ -10,7 +10,7 @@
   <link rel="icon" type="image/x-icon" href="favicon.ico">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="apple-touch-icon" href="logo.png">
-  <link rel="stylesheet" href="style.css?v=1.8.13">
+  <link rel="stylesheet" href="style.css?v=1.8.14">
   <link rel="stylesheet" href="jadwal.css?v=1.8.10">
 </head>
 <body>
@@ -76,16 +76,20 @@
         </div>
         <div class="schedule-summary">
           <div class="schedule-item">
-            <span>MOD 1 (Pagi)</span>
-            <strong id="cron-time-mod1">09:00 WIB</strong>
+            <span>MOD 1 (09:00 - 17:00)</span>
+            <strong id="cron-time-mod1">08:00 WIB</strong>
           </div>
           <div class="schedule-item">
-            <span>MOD 2 (Sore)</span>
-            <strong id="cron-time-mod2">16:00 WIB</strong>
+            <span>MOD 2 (16:00 - 23:00)</span>
+            <strong id="cron-time-mod2">15:00 WIB</strong>
           </div>
           <div class="schedule-item">
-            <span>MOD (Sore 18:00)</span>
-            <strong id="cron-time-mod">18:00 WIB</strong>
+            <span>MOD 1&amp;2 (09:00 - 23:00)</span>
+            <strong id="cron-time-mod12">08:00 WIB</strong>
+          </div>
+          <div class="schedule-item">
+            <span>MOD (18:00 - 23:00)</span>
+            <strong id="cron-time-mod">17:00 WIB</strong>
           </div>
         </div>
       </div>
@@ -179,8 +183,8 @@
           <div class="duty-card mod1-card">
             <div class="duty-card-header">
               <div>
-                <span class="shift-tag badge-mod1">Shift Pagi (MOD 1)</span>
-                <h3 class="duty-time">⏰ Jam Kirim: 09:00 WIB</h3>
+                <span class="shift-tag badge-mod1">MOD 1 — Pagi (09:00 - 17:00)</span>
+                <h3 class="duty-time">⏰ Jam Kirim: <span id="card-time-mod1">08:00 WIB</span></h3>
               </div>
               <button class="btn-icon-action" title="Preview & Kirim" onclick="app.openSendModal('MOD1')">
                 📤 Kirim
@@ -200,8 +204,8 @@
           <div class="duty-card mod2-card">
             <div class="duty-card-header">
               <div>
-                <span class="shift-tag badge-mod2">Shift Sore (MOD 2)</span>
-                <h3 class="duty-time">⏰ Jam Kirim: 16:00 WIB</h3>
+                <span class="shift-tag badge-mod2">MOD 2 — Sore (16:00 - 23:00)</span>
+                <h3 class="duty-time">⏰ Jam Kirim: <span id="card-time-mod2">15:00 WIB</span></h3>
               </div>
               <button class="btn-icon-action" title="Preview & Kirim" onclick="app.openSendModal('MOD2')">
                 📤 Kirim
@@ -217,12 +221,33 @@
             </div>
           </div>
 
+          <!-- MOD 1 & 2 Card -->
+          <div class="duty-card mod12-card">
+            <div class="duty-card-header">
+              <div>
+                <span class="shift-tag badge-mod12">MOD 1 &amp; 2 — Full Day (09:00 - 23:00)</span>
+                <h3 class="duty-time">⏰ Jam Kirim: <span id="card-time-mod12">08:00 WIB</span></h3>
+              </div>
+              <button class="btn-icon-action" title="Preview & Kirim" onclick="app.openSendModal('MOD12')">
+                📤 Kirim
+              </button>
+            </div>
+            <div class="officer-list" id="list-mod12">
+              <div class="loading-spinner">Memuat data petugas...</div>
+            </div>
+            <div class="card-footer">
+              <button class="btn btn-sm btn-block btn-mod12" onclick="app.openSendModal('MOD12')">
+                Kirim Notifikasi MOD 1 &amp; 2
+              </button>
+            </div>
+          </div>
+
           <!-- MOD Card -->
           <div class="duty-card mod-card">
             <div class="duty-card-header">
               <div>
-                <span class="shift-tag badge-mod">Shift Sore (MOD - Masuk 18:00)</span>
-                <h3 class="duty-time">⏰ Jam Kirim: 18:00 WIB</h3>
+                <span class="shift-tag badge-mod">MOD — Sore Weekday (18:00 - 23:00)</span>
+                <h3 class="duty-time">⏰ Jam Kirim: <span id="card-time-mod">17:00 WIB</span></h3>
               </div>
               <button class="btn-icon-action" title="Preview & Kirim" onclick="app.openSendModal('MOD')">
                 📤 Kirim
@@ -247,10 +272,11 @@
               <p class="text-muted">Pratinjau tampilan pesan yang akan dikirim ke Grup WhatsApp</p>
             </div>
             <div class="preview-toggle-group">
-              <button class="btn-chip active" onclick="app.switchPreviewShift('ALL')">Semua Shift</button>
-              <button class="btn-chip" onclick="app.switchPreviewShift('MOD1')">MOD 1 (Pagi 09:00)</button>
-              <button class="btn-chip" onclick="app.switchPreviewShift('MOD2')">MOD 2 (Sore 16:00)</button>
-              <button class="btn-chip" onclick="app.switchPreviewShift('MOD')">MOD (Sore 18:00)</button>
+              <button class="btn-chip active" data-shift="ALL" onclick="app.switchPreviewShift('ALL')">Semua Shift</button>
+              <button class="btn-chip" data-shift="MOD1" onclick="app.switchPreviewShift('MOD1')">MOD 1 (09:00 - 17:00)</button>
+              <button class="btn-chip" data-shift="MOD2" onclick="app.switchPreviewShift('MOD2')">MOD 2 (16:00 - 23:00)</button>
+              <button class="btn-chip" data-shift="MOD12" onclick="app.switchPreviewShift('MOD12')">MOD 1 &amp; 2 (09:00 - 23:00)</button>
+              <button class="btn-chip" data-shift="MOD" onclick="app.switchPreviewShift('MOD')">MOD (18:00 - 23:00)</button>
             </div>
           </div>
           <div class="whatsapp-bubble-container">
@@ -536,7 +562,7 @@
           <div class="settings-quick-badges">
             <span class="status-pill" id="settings-badge-gsheet">📊 GSheet: Terhubung</span>
             <span class="status-pill" id="settings-badge-wa">🤖 WA Gateway: Aktif</span>
-            <span class="status-pill" id="settings-badge-cron">⏰ Cron: 3 Shift Aktif</span>
+            <span class="status-pill" id="settings-badge-cron">⏰ Cron: 4 Shift Aktif</span>
           </div>
         </div>
 
@@ -651,28 +677,37 @@
               <div class="cron-shift-box">
                 <div class="cron-box-title">
                   <span class="matrix-badge-mod1">MOD 1</span>
-                  <strong>Shift Pagi</strong>
+                  <strong>Pagi (09:00 - 17:00)</strong>
                 </div>
-                <input type="time" id="cfg-time-mod1" class="form-input" value="09:00">
-                <span class="text-muted text-xs">Pengiriman pagi</span>
+                <input type="time" id="cfg-time-mod1" class="form-input" value="08:00">
+                <span class="text-muted text-xs">Pengiriman shift pagi</span>
               </div>
 
               <div class="cron-shift-box">
                 <div class="cron-box-title">
                   <span class="matrix-badge-mod2">MOD 2</span>
-                  <strong>Shift Sore</strong>
+                  <strong>Sore (16:00 - 23:00)</strong>
                 </div>
-                <input type="time" id="cfg-time-mod2" class="form-input" value="16:00">
-                <span class="text-muted text-xs">Pengiriman sore</span>
+                <input type="time" id="cfg-time-mod2" class="form-input" value="15:00">
+                <span class="text-muted text-xs">Pengiriman shift sore</span>
+              </div>
+
+              <div class="cron-shift-box">
+                <div class="cron-box-title">
+                  <span class="matrix-badge-mod12">MOD 1&amp;2</span>
+                  <strong>Full Day (09:00 - 23:00)</strong>
+                </div>
+                <input type="time" id="cfg-time-mod12" class="form-input" value="08:00">
+                <span class="text-muted text-xs">Pengiriman shift penuh</span>
               </div>
 
               <div class="cron-shift-box">
                 <div class="cron-box-title">
                   <span class="matrix-badge-mod">MOD</span>
-                  <strong>Shift Sore (18:00)</strong>
+                  <strong>Sore (18:00 - 23:00)</strong>
                 </div>
-                <input type="time" id="cfg-time-mod" class="form-input" value="18:00">
-                <span class="text-muted text-xs">Pengiriman sore (weekday)</span>
+                <input type="time" id="cfg-time-mod" class="form-input" value="17:00">
+                <span class="text-muted text-xs">Pengiriman weekday</span>
               </div>
             </div>
           </div>
@@ -691,9 +726,10 @@
               <div class="template-tab-bar">
                 <label for="cfg-template-select">Pilih Shift Template:</label>
                 <select id="cfg-template-select" class="form-input-sm">
-                  <option value="MOD1">Template MOD 1 (Pagi - Masuk 09:00)</option>
-                  <option value="MOD2">Template MOD 2 (Sore - Masuk 16:00)</option>
-                  <option value="MOD">Template MOD (Sore - Masuk 18:00 / Weekday)</option>
+                  <option value="MOD1">Template MOD 1 (Pagi - 09:00 - 17:00)</option>
+                  <option value="MOD2">Template MOD 2 (Sore - 16:00 - 23:00)</option>
+                  <option value="MOD12">Template MOD 1 &amp; 2 (Full Day - 09:00 - 23:00)</option>
+                  <option value="MOD">Template MOD (Sore - 18:00 - 23:00 / Weekday)</option>
                   <option value="ALL">Template Ringkasan Semua Shift</option>
                 </select>
               </div>
@@ -1176,49 +1212,9 @@
     </div>
   </div>
 
-  <!-- Fullscreen Glassmorphic Login Overlay Screen -->
-  <div id="login-overlay" class="login-overlay-backdrop hidden">
-    <div class="login-card-container">
-      <div class="login-header">
-        <div class="login-brand-icon">🏨</div>
-        <h2>MOD Dispatcher</h2>
-        <p class="text-muted text-sm">Masuk untuk mengakses Dashboard Jadwal & Bot WhatsApp</p>
-      </div>
-
-      <div id="login-alert-box" class="alert-banner hidden mb-3"></div>
-
-      <form id="form-login" onsubmit="event.preventDefault(); app.submitLogin();">
-        <div class="form-group">
-          <label for="login-username">Username:</label>
-          <input type="text" id="login-username" class="form-input" placeholder="Masukkan username" required autofocus autocomplete="username">
-        </div>
-
-        <div class="form-group">
-          <label for="login-password">Password:</label>
-          <div class="pwd-input-group">
-            <input type="password" id="login-password" class="form-input" placeholder="Masukkan password" required autocomplete="current-password">
-            <button type="button" class="btn-toggle-pwd" id="btn-toggle-pwd" title="Tampilkan/Sembunyikan Password">👁️</button>
-          </div>
-        </div>
-
-        <button type="submit" class="btn btn-primary btn-block btn-lg mt-3" id="btn-login-submit">
-          🚀 Masuk ke Sistem
-        </button>
-      </form>
-
-      <div class="login-demo-hint">
-        <span class="text-muted text-xs">Akun Bawaan Sistem:</span>
-        <div class="demo-cred-pills">
-          <span>User: <code>admin</code></span>
-          <span>Pass: <code>admin123</code></span>
-        </div>
-      </div>
-    </div>
-  </div>
-
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden"></div>
 
-  <script src="app.js?v=1.8.20"></script>
+  <script src="app.js?v=1.8.21"></script>
 </body>
 </html>

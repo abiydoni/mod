@@ -17,26 +17,33 @@
     "MOD1": {
       "time": "08:00",
       "cron": "0 8 * * *",
-      "label": "Pagi (MOD 1 - 09:00)",
+      "label": "Pagi (MOD 1 - 09:00 - 17:00)",
       "enabled": true
     },
     "MOD2": {
       "time": "15:00",
       "cron": "0 15 * * *",
-      "label": "Sore (MOD 2 - 16:00)",
+      "label": "Sore (MOD 2 - 16:00 - 23:00)",
       "enabled": true
     },
     "MOD": {
       "time": "17:00",
       "cron": "0 17 * * *",
-      "label": "Sore (MOD - 18:00)",
+      "label": "Sore (MOD - 18:00 - 23:00)",
+      "enabled": true
+    },
+    "MOD12": {
+      "time": "08:00",
+      "cron": "0 8 * * *",
+      "label": "Full Day (MOD 1 & 2 - 09:00 - 23:00)",
       "enabled": true
     }
   },
   "messageTemplates": {
-    "MOD1": "🏨 *PEMBERITAHUAN JADWAL MOD (PAGI)*\n━━━━━━━━━━━━━━━━━━━━━━━━━━\n📅 *{hari}, {tanggal} {bulan} {tahun}*\n⏰ *Waktu Tugas:* Shift Pagi (MOD 1 - Masuk 09:00)\n\n👥 *Petugas MOD Pagi Hari Ini:*\n{daftar_petugas}\n\n⚠️ *Catatan:* \nMohon bertugas tepat waktu dan lakukan koordinasi operasional.\n\n━━━━━━━━━━━━━━━━━━━━━━━━━━\n_Sistem Notifikasi Otomatis MOD_",
-    "MOD2": "🏨 *PEMBERITAHUAN JADWAL MOD 2 (SORE)*\n━━━━━━━━━━━━━━━━━━━━━━━━━━\n📅 *{hari}, {tanggal} {bulan} {tahun}*\n⏰ *Waktu Tugas:* Shift Sore (MOD 2 - Masuk 16:00)\n\n👥 *Petugas MOD 2 Sore Hari Ini:*\n{daftar_petugas}\n\n⚠️ *Catatan:* \nMohon bertugas tepat waktu dan lakukan serah terima tugas.\n\n━━━━━━━━━━━━━━━━━━━━━━━━━━\n_Sistem Notifikasi Otomatis MOD_",
-    "MOD": "🏨 *PEMBERITAHUAN JADWAL MANAGER ON DUTY (MOD)*\n━━━━━━━━━━━━━━━━━━━━━━━━━━\n📅 *{hari}, {tanggal} {bulan} {tahun}*\n⏰ *Waktu Tugas:* Shift Sore (MOD - Masuk 18:00)\n\n👥 *Petugas MOD Hari Ini:*\n{daftar_petugas}\n\n⚠️ *Catatan:* \nMohon bertugas tepat waktu dan menjaga kelancaran operasional hotel.\n\n━━━━━━━━━━━━━━━━━━━━━━━━━━\n_Sistem Notifikasi Otomatis MOD_",
-    "ALL": "🏨 *RINGKASAN JADWAL MOD HARI INI*\n━━━━━━━━━━━━━━━━━━━━━━━━━━\n📅 *{hari}, {tanggal} {bulan} {tahun}*\n\n👥 *Daftar Seluruh Petugas MOD Hari Ini:*\n{daftar_petugas}\n\n━━━━━━━━━━━━━━━━━━━━━━━━━━\n_Sistem Notifikasi Otomatis MOD_"
+    "MOD1": "🏨 *PEMBERITAHUAN JADWAL MOD 1 (PAGI)*\n━━━━━━━━━━━━━━━━━━━━━━━━━━\n📅 *{hari}, {tanggal} {bulan} {tahun}*\n⏰ *Waktu Tugas:* Shift Pagi (MOD 1 - 09:00 - 17:00 WIB)\n\n👥 *Petugas MOD 1 Pagi Hari Ini:*\n{daftar_petugas}\n\n⚠️ *Catatan:* \nMohon bertugas tepat waktu dan lakukan koordinasi operasional.\n\n━━━━━━━━━━━━━━━━━━━━━━━━━━\n_Sistem Notifikasi Otomatis MOD_",
+    "MOD2": "🏨 *PEMBERITAHUAN JADWAL MOD 2 (SORE)*\n━━━━━━━━━━━━━━━━━━━━━━━━━━\n📅 *{hari}, {tanggal} {bulan} {tahun}*\n⏰ *Waktu Tugas:* Shift Sore (MOD 2 - 16:00 - 23:00 WIB)\n\n👥 *Petugas MOD 2 Sore Hari Ini:*\n{daftar_petugas}\n\n⚠️ *Catatan:* \nMohon bertugas tepat waktu dan lakukan serah terima tugas.\n\n━━━━━━━━━━━━━━━━━━━━━━━━━━\n_Sistem Notifikasi Otomatis MOD_",
+    "MOD": "🏨 *PEMBERITAHUAN JADWAL MANAGER ON DUTY (MOD)*\n━━━━━━━━━━━━━━━━━━━━━━━━━━\n📅 *{hari}, {tanggal} {bulan} {tahun}*\n⏰ *Waktu Tugas:* Shift Sore (MOD - 18:00 - 23:00 WIB)\n\n👥 *Petugas MOD Hari Ini:*\n{daftar_petugas}\n\n⚠️ *Catatan:* \nMohon bertugas tepat waktu dan menjaga kelancaran operasional hotel.\n\n━━━━━━━━━━━━━━━━━━━━━━━━━━\n_Sistem Notifikasi Otomatis MOD_",
+    "ALL": "🏨 *RINGKASAN JADWAL MOD HARI INI*\n━━━━━━━━━━━━━━━━━━━━━━━━━━\n📅 *{hari}, {tanggal} {bulan} {tahun}*\n\n👥 *Daftar Seluruh Petugas MOD Hari Ini:*\n{daftar_petugas}\n\n━━━━━━━━━━━━━━━━━━━━━━━━━━\n_Sistem Notifikasi Otomatis MOD_",
+    "MOD12": "🏨 *PEMBERITAHUAN JADWAL MOD 1 & 2 (FULL DAY)*\n━━━━━━━━━━━━━━━━━━━━━━━━━━\n📅 *{hari}, {tanggal} {bulan} {tahun}*\n⏰ *Waktu Tugas:* Full Day (MOD 1 & 2 - 09:00 - 23:00 WIB)\n\n👥 *Petugas MOD 1 & 2 Hari Ini:*\n{daftar_petugas}\n\n⚠️ *Catatan:*\nMohon bertugas tepat waktu dan menjaga kelancaran operasional hotel selama shift penuh.\n\n━━━━━━━━━━━━━━━━━━━━━━━━━━\n_Sistem Notifikasi Otomatis MOD_"
   }
 }

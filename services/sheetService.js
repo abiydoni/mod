@@ -1080,8 +1080,6 @@ function getDutyForDate(scheduleData, targetDate = new Date()) {
       };
 
       if (isMod1And2(shift)) {
-        duty.MOD1.push(officerInfo);
-        duty.MOD2.push(officerInfo);
         duty.MOD12.push(officerInfo);
       } else if (shift === 'MOD1') {
         duty.MOD1.push(officerInfo);

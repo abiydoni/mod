@@ -376,21 +376,50 @@ function initOfficers() {
 initOfficers();
 
 // 1. Config
+const DEFAULT_MOD12_SCHEDULE = {
+  time: '09:00',
+  cron: '0 9 * * *',
+  label: 'Full Day (MOD 1 & 2 - 09:00 - 23:00)',
+  enabled: true
+};
+
+const DEFAULT_MOD12_TEMPLATE =
+  '🏨 *PEMBERITAHUAN JADWAL MOD 1 & 2 (FULL DAY)*\n' +
+  '━━━━━━━━━━━━━━━━━━━━━━━━━━\n' +
+  '📅 *{hari}, {tanggal} {bulan} {tahun}*\n' +
+  '⏰ *Waktu Tugas:* Full Day (MOD 1 & 2 - 09:00 - 23:00 WIB)\n\n' +
+  '👥 *Petugas MOD 1 & 2 Hari Ini:*\n{daftar_petugas}\n\n' +
+  '⚠️ *Catatan:*\nMohon bertugas tepat waktu dan menjaga kelancaran operasional hotel selama shift penuh.\n\n' +
+  '━━━━━━━━━━━━━━━━━━━━━━━━━━\n_Sistem Notifikasi Otomatis MOD_';
+
+function ensureConfigDefaults(data) {
+  const cfg = (data && typeof data === 'object') ? data : {};
+  if (!cfg.schedules || typeof cfg.schedules !== 'object') cfg.schedules = {};
+  if (!cfg.schedules.MOD12) {
+    cfg.schedules.MOD12 = { ...DEFAULT_MOD12_SCHEDULE };
+  }
+  if (!cfg.messageTemplates || typeof cfg.messageTemplates !== 'object') cfg.messageTemplates = {};
+  if (!cfg.messageTemplates.MOD12) {
+    cfg.messageTemplates.MOD12 = DEFAULT_MOD12_TEMPLATE;
+  }
+  return cfg;
+}
+
 function getConfig() {
   try {
     if (fs.existsSync(CONFIG_FILE)) {
-      const data = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
+      const data = ensureConfigDefaults(JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')));
       cachedConfig = data;
       return data;
     } else if (fs.existsSync(SETTINGS_FILE)) {
-      const data = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'));
+      const data = ensureConfigDefaults(JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8')));
       cachedConfig = data;
       return data;
     }
   } catch (err) {
     console.error('Error reading config:', err);
   }
-  return cachedConfig || {};
+  return ensureConfigDefaults(cachedConfig || {});
 }
 
 function saveConfig(config) {

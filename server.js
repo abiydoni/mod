@@ -15,7 +15,25 @@ app.use(authService.securityHeaders);
 app.use(cors({ origin: false }));
 app.use(express.json({ limit: '2mb' }));
 app.use(authService.attachUser);
-app.use(express.static(path.join(__dirname, 'public')));
+
+// Dedicated Login Page vs Protected Dashboard (completely separated from dashboard DOM)
+app.get(['/', '/index.html'], (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  if (!req.user) {
+    return res.redirect('/login');
+  }
+  return res.sendFile(path.join(__dirname, 'public', 'index.html'));
+});
+
+app.get(['/login', '/login.html'], (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  if (req.user) {
+    return res.redirect('/');
+  }
+  return res.sendFile(path.join(__dirname, 'public', 'login.html'));
+});
+
+app.use(express.static(path.join(__dirname, 'public'), { index: false }));
 
 const loginLimiter = authService.createRateLimiter({
   windowMs: 15 * 60 * 1000,

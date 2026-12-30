@@ -122,6 +122,7 @@ function startMasterCronJobs() {
   const schedules = config.schedules || {
     MOD1: { cron: '0 8 * * *', enabled: true },
     MOD2: { cron: '0 15 * * *', enabled: true },
+    MOD12: { cron: '0 9 * * *', enabled: true },
     MOD: { cron: '0 17 * * *', enabled: true }
   };
 
@@ -145,6 +146,17 @@ function startMasterCronJobs() {
       timezone: 'Asia/Jakarta'
     });
     console.log(`[SCHEDULER] Master (PID ${process.pid}) scheduled MOD2 at '${cronExp}' (Timezone: Asia/Jakarta)`);
+  }
+
+  // Setup MOD12 (MOD 1 & 2 Full Day 09:00 - 23:00)
+  if (schedules.MOD12 && schedules.MOD12.enabled) {
+    const cronExp = schedules.MOD12.cron || '0 9 * * *';
+    activeJobs.MOD12 = cron.schedule(cronExp, () => {
+      triggerShiftDispatch('MOD12');
+    }, {
+      timezone: 'Asia/Jakarta'
+    });
+    console.log(`[SCHEDULER] Master (PID ${process.pid}) scheduled MOD12 at '${cronExp}' (Timezone: Asia/Jakarta)`);
   }
 
   // Setup MOD (Sore 2)
@@ -243,6 +255,12 @@ function getSchedulerStatus() {
         cron: (schedules.MOD2 && schedules.MOD2.cron) || '0 15 * * *',
         enabled: schedules.MOD2 ? schedules.MOD2.enabled : true,
         dispatchedToday: storage.isShiftDispatchedToday('MOD2', todayStr)
+      },
+      MOD12: {
+        time: (schedules.MOD12 && schedules.MOD12.time) || '09:00',
+        cron: (schedules.MOD12 && schedules.MOD12.cron) || '0 9 * * *',
+        enabled: schedules.MOD12 ? schedules.MOD12.enabled : true,
+        dispatchedToday: storage.isShiftDispatchedToday('MOD12', todayStr)
       },
       MOD: {
         time: (schedules.MOD && schedules.MOD.time) || '17:00',

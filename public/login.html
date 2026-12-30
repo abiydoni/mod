@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login — MOD Dispatcher</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="favicon.ico">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="apple-touch-icon" href="logo.png">
+  <link rel="stylesheet" href="style.css?v=1.8.14">
+  <style>
+    body.login-standalone-body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: radial-gradient(circle at top center, #13203d 0%, #090e1a 55%, #030712 100%);
+      overflow-x: hidden;
+    }
+    .login-standalone-wrap {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      max-width: 420px;
+    }
+    .login-public-link {
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      text-align: center;
+    }
+    .login-public-link a {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: #38bdf8;
+      text-decoration: none;
+      font-size: 0.85rem;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 10px;
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      transition: all 0.2s ease;
+    }
+    .login-public-link a:hover {
+      background: rgba(56, 189, 248, 0.18);
+      color: #7dd3fc;
+    }
+  </style>
+</head>
+<body class="login-standalone-body">
+  <div class="glow-sphere glow-1"></div>
+  <div class="glow-sphere glow-2"></div>
+
+  <main class="login-standalone-wrap">
+    <div class="login-card-container">
+      <div class="login-header">
+        <div class="login-brand-icon">🏨</div>
+        <h2>MOD Dispatcher</h2>
+        <p class="text-muted text-sm">Masuk untuk mengakses Dashboard Jadwal &amp; Bot WhatsApp</p>
+      </div>
+
+      <div id="login-alert-box" class="alert-banner hidden mb-3"></div>
+
+      <form id="form-login" novalidate>
+        <div class="form-group">
+          <label for="login-username">Username:</label>
+          <input type="text" id="login-username" class="form-input" placeholder="Masukkan username" required autofocus autocomplete="username">
+        </div>
+
+        <div class="form-group">
+          <label for="login-password">Password:</label>
+          <div class="pwd-input-group">
+            <input type="password" id="login-password" class="form-input" placeholder="Masukkan password" required autocomplete="current-password">
+            <button type="button" class="btn-toggle-pwd" id="btn-toggle-pwd" title="Tampilkan/Sembunyikan Password" aria-label="Tampilkan Password">👁️</button>
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block btn-lg mt-3" id="btn-login-submit">
+          🚀 Masuk ke Sistem
+        </button>
+      </form>
+
+      <div class="login-public-link">
+        <a href="/jadwal">📱 Buka Portal Jadwal HP (Tanpa Login)</a>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      const form = document.getElementById('form-login');
+      const usernameInput = document.getElementById('login-username');
+      const passwordInput = document.getElementById('login-password');
+      const alertBox = document.getElementById('login-alert-box');
+      const btnSubmit = document.getElementById('btn-login-submit');
+      const btnToggle = document.getElementById('btn-toggle-pwd');
+
+      if (btnToggle && passwordInput) {
+        btnToggle.addEventListener('click', () => {
+          passwordInput.type = passwordInput.type === 'password' ? 'text' : 'password';
+        });
+      }
+
+      // If already signed in, redirect straight to dashboard
+      fetch('/api/auth/me', { credentials: 'same-origin' })
+        .then(r => r.ok ? r.json() : null)
+        .then(d => {
+          if (d && d.authenticated) {
+            window.location.replace('/');
+          }
+        })
+        .catch(() => {});
+
+      function showError(msg) {
+        if (!alertBox) return;
+        alertBox.innerText = msg;
+        alertBox.classList.remove('hidden');
+      }
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const username = (usernameInput?.value || '').trim();
+        const password = (passwordInput?.value || '').trim();
+
+        if (!username || !password) {
+          showError('Username dan password wajib diisi!');
+          return;
+        }
+
+        if (alertBox) alertBox.classList.add('hidden');
+        if (btnSubmit) {
+          btnSubmit.disabled = true;
+          btnSubmit.innerText = '⏳ Memeriksa Akun...';
+        }
+
+        try {
+          const res = await fetch('/api/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({ username, password })
+          });
+          const data = await res.json();
+          if (res.ok && data.success && data.user) {
+            try {
+              localStorage.setItem('mod_auth_user', JSON.stringify(data.user));
+            } catch (err) {}
+            window.location.replace('/');
+            return;
+          }
+          showError(`❌ ${data.error || 'Username atau password salah'}`);
+        } catch (err) {
+          showError(`❌ Terjadi kesalahan koneksi: ${err.message}`);
+        } finally {
+          if (btnSubmit) {
+            btnSubmit.disabled = false;
+            btnSubmit.innerText = '🚀 Masuk ke Sistem';
+          }
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
